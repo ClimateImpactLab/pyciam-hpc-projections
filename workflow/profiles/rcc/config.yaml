@@ -1,10 +1,14 @@
 # Midway3: each stage of each run is a SLURM job. A rule gives its account, partition
-# and QOS from config/sites/rcc.toml and the runs file; these are for a job without.
+# and QOS from config/sites/rcc.toml and the runs file. These are for a job without:
+# `record` and `all` show them, and run where Snakemake does.
 executor: slurm
 default-resources:
   slurm_account: cil
   slurm_partition: cil
   qos: cil
+  # a job's temporary files, on its node: left unset, they go where TMPDIR points in
+  # the shell that starts Snakemake
+  tmpdir: /tmp
 # jobs submitted at a time: amd takes 200 of a user
 jobs: 100
 # a stage runs again only if the file that says it is finished is gone or older than
