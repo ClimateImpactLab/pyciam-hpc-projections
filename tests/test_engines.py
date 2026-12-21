@@ -17,7 +17,8 @@ def test_engines_exist():
 def test_engine_is_a_pinned_group(path):
     engine = tomllib.loads(path.read_text())
     assert engine["name"] == path.stem
-    assert engine["requires"]
+    # an engine no project's stages call requires nothing of its pyCIAM
+    assert bool(engine["requires"]) == bool(engine["projects"])
     pyciam, *others = PYPROJECT["dependency-groups"][path.stem]
     assert pyciam == "python-ciam"
     # what an engine imports without declaring it, pinned like everything else

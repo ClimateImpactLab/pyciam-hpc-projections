@@ -517,7 +517,7 @@ wheels = [
 name = "pyciam-hpc"
 version = "0.3.0.dev0"
 source = { editable = "." }
-default-groups = ["dev", "inequality"]
+default-groups = ["dev", "pyciam-dike-km2"]
 dependencies = [
     { name = "bottleneck" },
     { name = "cloudpathlib" },

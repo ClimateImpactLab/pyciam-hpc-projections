@@ -11,6 +11,9 @@ PROJECTS = ("inequality", "regional-scc")
 
 # The stores of inequality name the exposure cross-section, observed in 2014, after 2019.
 RENAMES = {"inequality": {"K_2014": "K_2019", "pop_2014": "pop_2019"}}
+# Projects whose refA values deaths with pyCIAM's own vsl, a multiple of income: their
+# segment store holds none.
+OWN_VSL = ("inequality",)
 RHO_YEARS = slice(2000, 2014)
 SEG_CHUNK = 100
 
@@ -92,4 +95,6 @@ class SegStore(StoreStep):
             # pyCIAM's default, {}, is refused for local paths
             storage_options=None,
         )
+        if self.config.stages in OWN_VSL and "vsl" in seg.data_vars:
+            seg = seg.drop_vars("vsl")
         return seg.chunk({"seg": SEG_CHUNK})

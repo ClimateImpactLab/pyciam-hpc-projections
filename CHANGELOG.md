@@ -21,7 +21,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- regional-scc runs with the engine `pyciam-dike-km2`, and with pyCIAM 1.5.0 under `--set engine=regional-scc`.
+- The stages of inequality call pyCIAM 1.5 (`load_ciam_inputs`, `calc_costs`): refA by segment and sample with pyCIAM's own vsl, the costs with one elevation slice at a time, and the least-cost case on the NPV of a segment's regions added up. No project's stages call the engine `inequality`.
+- inequality and regional-scc run with the engine `pyciam-dike-km2`, and with pyCIAM 1.5.0 under `--set engine=regional-scc`. `just sync` installs `pyciam-dike-km2`.
 - The project decides which stages run: its own, or those of the project its file names under `stages`. An engine's file names under `projects` the projects whose stages call its pyCIAM.
 - regional-scc takes its income and population from the panel of ClimateImpactLab/socioeconomics, version 1.0.0 (`socioeconomics.source = "panel"`): `socioeconomics` builds the IR store from it, and the weights of the global rho and stage 7 read its population. `source = "store"` reads the input store as it is, with the population of `inputs.national_population` and `inputs.population`. The table is part of the config hash.
 

@@ -44,7 +44,7 @@ build-backend = "uv_build"
 
 [tool.uv]
 required-version = ">=0.13.9"
-default-groups = ["dev", "inequality"]
+default-groups = ["dev", "pyciam-dike-km2"]
 # one pyCIAM per environment
 conflicts = [
     [{ group = "inequality" }, { group = "regional-scc" }, { group = "pyciam-dike-km2" }],

@@ -546,7 +546,7 @@ def test_jobs_refuses_what_the_site_does_not_have(run, capsys):
     assert jobs("--chain", "a/b") == 2
     assert "chain 'a/b'" in capsys.readouterr().err
     paths = run(overrides=['site.slurm.images={other="/x.sif"}'])
-    with pytest.raises(ConfigError, match=r"site\.slurm\.images has no inequality"):
+    with pytest.raises(ConfigError, match=r"site\.slurm\.images has no pyciam-dike-km2"):
         slurm.write_wave(paths.config, paths, [])
     assert not paths.slurm.exists()
     config = cfg.resolve("local", "inequality")

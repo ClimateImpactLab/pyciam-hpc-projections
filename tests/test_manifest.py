@@ -38,7 +38,7 @@ def test_the_manifest_says_what_the_run_is(run):
     assert sorted(found["existing"]) == ["slr", "slr:climate-global"]
     assert found["existing"]["slr"]["slr"]["path"] == str(paths.slr("local"))
     assert found["code"]["version"] == manifest.__version__
-    assert found["engine"] == {"name": "inequality", **manifest.engine()}
+    assert found["engine"] == {"name": "pyciam-dike-km2", **manifest.engine()}
     assert len(found["engine"]["commit"]) == 40 and found["engine"]["version"]
     # written once
     assert manifest.ensure(paths.config, paths)["created"] == found["created"]

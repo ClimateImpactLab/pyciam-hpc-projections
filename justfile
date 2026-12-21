@@ -4,7 +4,7 @@ uv := justfile_directory() / "scripts/uv-strict"
 # An active conda or other environment would make uv warn that it is ignored
 export VIRTUAL_ENV := ""
 
-# Install dev tools and the default pyCIAM engine (inequality)
+# Install dev tools and the default pyCIAM engine (pyciam-dike-km2)
 sync:
     {{ uv }} sync
 
@@ -48,5 +48,5 @@ build-image engine outdir="/project/cil/coastal/pyciam/containers":
     container/build.sh {{ engine }} {{ outdir }}
 
 # Check that an image can run an engine's stages
-check-image image engine="inequality":
+check-image image engine="pyciam-dike-km2":
     apptainer exec --cleanenv --bind {{ justfile_directory() }} {{ image }} python container/check_image.py {{ engine }}

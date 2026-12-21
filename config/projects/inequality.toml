@@ -1,7 +1,7 @@
 # Inequality paper data: AR6 temperature-limit SLR, 1,000 rank-quantile
 # samples, SSP2-4, 2050 and 2090, by impact region and gadmid.
 project = "inequality"
-engine = "inequality"
+engine = "pyciam-dike-km2"
 scenarios = ["fulladapt", "glocal", "global"]
 
 [grid]

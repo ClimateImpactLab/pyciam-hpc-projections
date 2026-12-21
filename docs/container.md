@@ -10,7 +10,7 @@ On an RCC login node, from a clean clone, with conda deactivated:
 module load apptainer
 export APPTAINER_CACHEDIR=/scratch/midway3/$USER/apptainer-cache
 export APPTAINER_TMPDIR=/scratch/midway3/$USER/apptainer-tmp
-container/build.sh inequality /project/cil/coastal/pyciam/containers
+container/build.sh pyciam-dike-km2 /project/cil/coastal/pyciam/containers
 ```
 
 It writes `pyciam-hpc-<version>-<engine>.sif`, where the version gets `+g<commit>` unless the commit is a release tag, and next to it the sha256, the build record (`.json`), pyCIAM's `RECORD` and the build log. An image is published only if its check passes, and never overwritten.
@@ -20,7 +20,7 @@ It writes `pyciam-hpc-<version>-<engine>.sif`, where the version gets `+g<commit
 ## Check
 
 ```bash
-apptainer exec --cleanenv --bind $PWD $IMG python container/check_image.py inequality
+apptainer exec --cleanenv --bind $PWD $IMG python container/check_image.py pyciam-dike-km2
 ```
 
 It fails if an installed package differs from `uv.lock`, if pyCIAM is not at the pinned commit, or if an entry of the engine file does not import.
@@ -33,7 +33,7 @@ It fails if an installed package differs from `uv.lock`, if pyCIAM is not at the
 | regional-scc | GitHub ClimateImpactLab/pyCIAM, v1.5.0, 057a3d4 |
 | pyciam-dike-km2 | GitHub ClimateImpactLab/pyCIAM, 9205bec: v1.5.0 with the land under a dike in km2 |
 
-An engine is a dependency group in `pyproject.toml` with its pin in `tool.uv.sources`, plus `config/engines/<name>.toml`, the pyCIAM entries the stages use. The file names under `projects` the projects whose stages call that pyCIAM, and a run with other stages refuses the engine. A run takes another engine than its project's with `--set engine=regional-scc`. An environment holds one engine. `just sync` installs inequality; for the other:
+An engine is a dependency group in `pyproject.toml` with its pin in `tool.uv.sources`, plus `config/engines/<name>.toml`, the pyCIAM entries the stages use. The file names under `projects` the projects whose stages call that pyCIAM, and a run with other stages refuses the engine. A run takes another engine than its project's with `--set engine=regional-scc`. An environment holds one engine. `just sync` installs pyciam-dike-km2; for another:
 
 ```bash
 uv sync --no-default-groups --group dev --group regional-scc

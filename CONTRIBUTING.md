@@ -6,7 +6,7 @@ just validate
 
 checks the lock, formats, lints and tests. It fails on any uv warning, because uv ignores a `[tool.uv]` table it cannot read with only a warning.
 
-The tests run with the inequality engine, the default environment. `just test-engine regional-scc` runs them in an environment with another engine, `.venv-regional-scc`: a test that calls pyCIAM itself runs only with the engines that have its interface.
+The tests run with the pyciam-dike-km2 engine, the default environment. `just test-engine regional-scc` runs them in an environment with another engine, `.venv-regional-scc`: a test that calls pyCIAM itself runs only with the engines of its project.
 
 ## Changes
 

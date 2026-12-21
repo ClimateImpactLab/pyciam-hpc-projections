@@ -6,7 +6,7 @@ import xarray as xr
 
 from pyciam_hpc import probe, stages, zarrio
 from pyciam_hpc.config import ConfigError
-from pyciam_hpc.stages.calc import segment_of
+from pyciam_hpc.stages.calc import NO_ADAPTATION, segment_of
 from pyciam_hpc.tasks import TaskGrid
 
 PROJECTS = ("inequality",)
@@ -66,8 +66,8 @@ class Optimize(stages.TaskStep):
         ]
 
     def _check_calc(self, segments, samples):
-        """Refuse a segment with a region stage 4 has not written: pyCIAM sums NPV over
-        the regions skipping nulls, so the gap would bend the choice for all of them."""
+        """Refuse a segment with a region stage 4 has not written: the sum of NPV over
+        the regions skips nulls, so the gap would bend the choice for all of them."""
         solve, _ = self._cases()
         arrays = [probe.read_array(self.store, name) for name in ("costs", "npv")]
         for segment in segments:
@@ -77,22 +77,21 @@ class Optimize(stages.TaskStep):
                     raise stages.StepError(f"stage 4 has not written all of {segment}")
 
     def run(self, task):
-        from pyCIAM.run import select_optimal_case
-
         regions = self.regions[task.region[self.seg_var]]
-        samples = self.costs[self.mc_dim].values[task.region[self.mc_dim]]
-        self._check_calc(sorted({segment_of(r) for r in regions}), task.region[self.mc_dim])
-        parts = [
-            select_optimal_case(
-                str(self.store),
-                region,
-                self.regions[self.siblings[segment_of(region)]],
-                samples=samples,
-                eps=1,
-                region_var=self.seg_var,
-                # pyCIAM's default, {}, is refused for local paths
-                storage_options=None,
-            )
-            for region in regions
-        ]
+        span = task.region[self.mc_dim]
+        self._check_calc(sorted({segment_of(r) for r in regions}), span)
+        solve, optimal = self._cases()
+        stored = self.costs[["costs", "npv"]].isel({**solve, self.mc_dim: span})
+        slot = self.costs.case.values[optimal["case"]]
+        parts = []
+        for region in regions:
+            # the case with the lowest NPV over the regions of the segment, no adaptation a
+            # dollar ahead
+            siblings = self.siblings[segment_of(region)]
+            total = stored.npv.isel({self.seg_var: siblings}).sum(self.seg_var)
+            best = total.where(total.case != NO_ADAPTATION, total - 1).argmin("case")
+            part = stored.sel({self.seg_var: [region]}).isel(case=best).drop_vars("case")
+            part = part.expand_dims(case=slot)
+            part["optimal_case"] = best.astype("uint8").expand_dims({self.seg_var: [region]})
+            parts.append(part)
         zarrio.write_region(xr.concat(parts, dim=self.seg_var), self.store)

@@ -129,7 +129,7 @@ def test_an_engine_runs_the_projects_its_file_names(config_dir):
     # another pyCIAM gives other results
     assert other.hash != base.hash
     with pytest.raises(ConfigError, match="the stages of inequality do not run with it"):
-        cfg.resolve("rcc", "inequality", overrides=["engine=regional-scc"])
+        cfg.resolve("rcc", "inequality", overrides=["engine=inequality"])
     third = 'name = "third"\nprojects = ["inequality"]\nrequires = []\n'
     (config_dir / "engines" / "third.toml").write_text(third)
     with pytest.raises(ConfigError, match="the stages of regional-scc do not run with it"):
@@ -224,7 +224,7 @@ def test_hash_follows_what_decides_the_stores(override):
 
 def test_hash_is_stable():
     # changes only when a stage's inputs or settings change; update it then
-    assert cfg.resolve("rcc", "inequality").hash[:12] == "abe9a5de691c"
+    assert cfg.resolve("rcc", "inequality").hash[:12] == "92fb5232e9f1"
     assert cfg.resolve("rcc", "regional-scc").hash[:12] == "aeaa49506598"
     assert cfg.resolve("rcc", "regional-scc", "stratified").hash[:12] == "7b1cd6641c4c"
     # and with pyCIAM 1.5.0
@@ -244,7 +244,7 @@ def test_config_is_frozen():
 
 def test_later_options_leave_earlier_hashes_alone(tmp_path):
     # a run folder takes one hash, and a subset's name is part of it
-    assert cfg.resolve("rcc", "inequality", "stratified").hash[:12] == "85365f59bcfa"
+    assert cfg.resolve("rcc", "inequality", "stratified").hash[:12] == "c7ad7e340ff7"
     assert cfg.resolve("rcc", "inequality").trajectories is None
     regional = cfg.resolve("rcc", "regional-scc")
     assert regional.trajectories.chunk == 1000 and regional.trajectories.elev_slices == 0
