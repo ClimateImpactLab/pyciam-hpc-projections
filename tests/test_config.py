@@ -124,8 +124,8 @@ def test_engine_must_exist():
 
 def test_an_engine_runs_the_projects_its_file_names(config_dir):
     base = cfg.resolve("rcc", "regional-scc")
-    other = cfg.resolve("rcc", "regional-scc", overrides=["engine=pyciam-dike-km2"])
-    assert (base.engine, other.engine) == ("regional-scc", "pyciam-dike-km2")
+    other = cfg.resolve("rcc", "regional-scc", overrides=["engine=regional-scc"])
+    assert (base.engine, other.engine) == ("pyciam-dike-km2", "regional-scc")
     # another pyCIAM gives other results
     assert other.hash != base.hash
     with pytest.raises(ConfigError, match="the stages of inequality do not run with it"):
@@ -225,8 +225,13 @@ def test_hash_follows_what_decides_the_stores(override):
 def test_hash_is_stable():
     # changes only when a stage's inputs or settings change; update it then
     assert cfg.resolve("rcc", "inequality").hash[:12] == "abe9a5de691c"
-    assert cfg.resolve("rcc", "regional-scc").hash[:12] == "b8eefc73f889"
-    assert cfg.resolve("rcc", "regional-scc", "stratified").hash[:12] == "0168dcc9f35d"
+    assert cfg.resolve("rcc", "regional-scc").hash[:12] == "aeaa49506598"
+    assert cfg.resolve("rcc", "regional-scc", "stratified").hash[:12] == "7b1cd6641c4c"
+    # and with pyCIAM 1.5.0
+    earlier = ["engine=regional-scc"]
+    assert cfg.resolve("rcc", "regional-scc", overrides=earlier).hash[:12] == "b8eefc73f889"
+    stratified = cfg.resolve("rcc", "regional-scc", "stratified", overrides=earlier)
+    assert stratified.hash[:12] == "0168dcc9f35d"
 
 
 def test_config_is_frozen():

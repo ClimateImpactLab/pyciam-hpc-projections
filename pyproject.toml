@@ -114,7 +114,7 @@ build-constraint-dependencies = [
 python-ciam = [
     { git = "ssh://git@gitlab.com/ClimateImpactLab/coastal/projects/pyciam.git", rev = "93e74359992ad661a0ec2cea23b72292e7a5c0bc", group = "inequality" },
     { git = "https://github.com/ClimateImpactLab/pyCIAM", rev = "057a3d4b986ab3643848f5eb969362c66c2074c5", group = "regional-scc" },
-    { git = "https://github.com/C1587S/pyCIAM", rev = "3b5bb5a64dcf2851b3d990a5dc9937536640df7a", group = "pyciam-dike-km2" },
+    { git = "https://github.com/ClimateImpactLab/pyCIAM", rev = "9205becdacf1607df2b497c9f3bbeb81ae6851bd", group = "pyciam-dike-km2" },
 ]
 
 # Its declared dependencies are never imported; the module pyCIAM uses needs

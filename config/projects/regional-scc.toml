@@ -1,7 +1,7 @@
 # Regional SCC: AR6 SLR by SSP, the samples a GMSL bin map selects, SSP2-4, every
 # model year, by impact region.
 project = "regional-scc"
-engine = "regional-scc"
+engine = "pyciam-dike-km2"
 scenarios = ["optimal"]
 
 [grid]

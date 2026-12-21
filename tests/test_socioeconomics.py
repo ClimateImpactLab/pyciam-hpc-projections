@@ -477,7 +477,7 @@ def test_the_land_of_2000_is_a_setting_of_the_panel(built, regional):
 
 def test_the_default_land_of_2000_leaves_the_hash_alone():
     base = cfg.resolve("rcc", "regional-scc")
-    assert base.socioeconomics.land_2000 == "store" and base.hash[:12] == "b8eefc73f889"
+    assert base.socioeconomics.land_2000 == "store" and base.hash[:12] == "aeaa49506598"
     other = cfg.resolve(
         "rcc", "regional-scc", overrides=['socioeconomics.land_2000="income-without-pwt"']
     )

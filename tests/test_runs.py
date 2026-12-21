@@ -30,7 +30,7 @@ project = "regional-scc"
 name = "fixed"
 project = "regional-scc"
 subset = "pair"
-engine = "pyciam-dike-km2"
+engine = "regional-scc"
 partition = "cil"
 scenarios = ["optimal"]
 set = { "trajectories.batch" = 7 }
@@ -60,7 +60,7 @@ def test_a_run_takes_what_it_does_not_give_from_its_projects_defaults(listed):
     found = listed()
     assert list(found) == ["base", "fixed", "paper"]
     base, fixed, paper = found.values()
-    assert (base.config.engine, base.config.subset.name) == ("regional-scc", "full")
+    assert (base.config.engine, base.config.subset.name) == ("pyciam-dike-km2", "full")
     assert [s.id for s in base.config.scenarios] == [
         "income-local.climate-local",
         "income-own_2000_2014.climate-local.method-rescale",
@@ -68,7 +68,7 @@ def test_a_run_takes_what_it_does_not_give_from_its_projects_defaults(listed):
     assert base.config.trajectories.chunk == 4 and base.config.trajectories.batch == 50
     assert base.overrides == ("trajectories.chunk=4", 'socioeconomics.source="store"')
     # a run's own keys win, and its tables add to the defaults'
-    assert (fixed.config.engine, fixed.config.stages) == ("pyciam-dike-km2", "regional-scc")
+    assert (fixed.config.engine, fixed.config.stages) == ("regional-scc", "regional-scc")
     assert fixed.config.subset.name == "pair" and len(fixed.config.scenarios) == 1
     assert fixed.config.trajectories.chunk == 4 and fixed.config.trajectories.batch == 7
     assert sorted(fixed.config.existing) == ["binmap", "refa:income-local", "slr"]
@@ -89,7 +89,7 @@ def test_the_layers_of_a_run_resolve_it_for_the_cli(listed):
         "trajectories.chunk=4",
         'socioeconomics.source="store"',
         "trajectories.batch=7",
-        'engine="pyciam-dike-km2"',
+        'engine="regional-scc"',
     ]
     existing = [words[i + 1] for i, word in enumerate(words) if word == "--existing"]
     again = cfg.resolve("test", "regional-scc", "pair", sets, ["optimal"], existing)
@@ -115,7 +115,7 @@ def test_a_run_has_a_job_for_each_stage_with_steps_to_make(listed):
     with pytest.raises(ConfigError, match="paper has no job for its stage inputs"):
         paper.job(2)
     lines = runs.listing({"base": base, "fixed": fixed})
-    assert lines[0].startswith("base: regional-scc, full, engine regional-scc, config ")
+    assert lines[0].startswith("base: regional-scc, full, engine pyciam-dike-km2, config ")
     assert "  stage 4 calc: 4 cores, 1 GB, 180 min on amd (at most 12.0 core hours)" in lines[4]
     assert lines[-1] == "2 runs, 9 jobs, at most 19 core hours"
 
@@ -129,7 +129,7 @@ def test_a_job_runs_the_stage_in_the_sites_partition_and_command(listed):
     assert lines[3] == f"mkdir -p {fixed.paths.outputs}" and lines[4] == f"cd {manifest.REPO}"
     assert lines[5].startswith("pyciam-hpc stage --site test --project regional-scc --subset pair")
     assert lines[5].endswith("--run-id fixed 4 --workers 8")
-    assert "--set 'engine=\"pyciam-dike-km2\"'" in lines[5]
+    assert "--set 'engine=\"regional-scc\"'" in lines[5]
 
 
 @pytest.mark.parametrize(

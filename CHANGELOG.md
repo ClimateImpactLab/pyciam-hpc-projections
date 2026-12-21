@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- pyCIAM engine `pyciam-dike-km2`: pyCIAM 1.5.0 with the land under a dike in km2 (C1587S/pyCIAM at 3b5bb5a).
+- pyCIAM engine `pyciam-dike-km2`: pyCIAM 1.5.0 with the land under a dike in km2 (ClimateImpactLab/pyCIAM at 9205bec).
 - pyciam-dike-km2 image `pyciam-hpc-0.3.0.dev0+g2ec2642-pyciam-dike-km2.sif` in `/project/cil/coastal/pyciam/containers/`, sha256 `c05fcacede885d02a4669bb12f6ef9365a8e285a16aa9565c67002bbe38046e9`.
 - `socioeconomics.land_2000`: the land and wetland values of 2000 in the store built from the panel. `"store"`, the default, keeps the input store's. `"income-population"` scales them by the panel's income and population of 2000 over the store's, in every country, and `"income-without-pwt"` by the income alone, in the countries the Penn World Table 11.0 lacks.
 - A run the workflow makes keeps its okasa plan and its record in `<run>/okasa/`: the plan of the project's spec with the sizes of its stores, the records as an okasa run set, and, as text, each stage's job and steps with their seconds, memory, job and partition.
@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- regional-scc runs with the engine `pyciam-dike-km2`, and with pyCIAM 1.5.0 under `--set engine=regional-scc`.
 - The project decides which stages run: its own, or those of the project its file names under `stages`. An engine's file names under `projects` the projects whose stages call its pyCIAM.
 - regional-scc takes its income and population from the panel of ClimateImpactLab/socioeconomics, version 1.0.0 (`socioeconomics.source = "panel"`): `socioeconomics` builds the IR store from it, and the weights of the global rho and stage 7 read its population. `source = "store"` reads the input store as it is, with the population of `inputs.national_population` and `inputs.population`. The table is part of the config hash.
 

@@ -547,7 +547,7 @@ inequality = [
     { name = "python-ciam", version = "0.1.dev63+g93e743599", source = { git = "ssh://git@gitlab.com/ClimateImpactLab/coastal/projects/pyciam.git?rev=93e74359992ad661a0ec2cea23b72292e7a5c0bc#93e74359992ad661a0ec2cea23b72292e7a5c0bc" } },
 ]
 pyciam-dike-km2 = [
-    { name = "python-ciam", version = "1.5.1.dev1+g3b5bb5a64", source = { git = "https://github.com/C1587S/pyCIAM?rev=3b5bb5a64dcf2851b3d990a5dc9937536640df7a#3b5bb5a64dcf2851b3d990a5dc9937536640df7a" } },
+    { name = "python-ciam", version = "1.5.1.dev1+g9205becda", source = { git = "https://github.com/ClimateImpactLab/pyCIAM?rev=9205becdacf1607df2b497c9f3bbeb81ae6851bd#9205becdacf1607df2b497c9f3bbeb81ae6851bd" } },
     { name = "requests" },
 ]
 regional-scc = [
@@ -583,7 +583,7 @@ dev = [
 ]
 inequality = [{ name = "python-ciam", git = "ssh://git@gitlab.com/ClimateImpactLab/coastal/projects/pyciam.git?rev=93e74359992ad661a0ec2cea23b72292e7a5c0bc" }]
 pyciam-dike-km2 = [
-    { name = "python-ciam", git = "https://github.com/C1587S/pyCIAM?rev=3b5bb5a64dcf2851b3d990a5dc9937536640df7a" },
+    { name = "python-ciam", git = "https://github.com/ClimateImpactLab/pyCIAM?rev=9205becdacf1607df2b497c9f3bbeb81ae6851bd" },
     { name = "requests", specifier = "==2.34.2" },
 ]
 regional-scc = [
@@ -645,8 +645,8 @@ dependencies = [
 
 [[package]]
 name = "python-ciam"
-version = "1.5.1.dev1+g3b5bb5a64"
-source = { git = "https://github.com/C1587S/pyCIAM?rev=3b5bb5a64dcf2851b3d990a5dc9937536640df7a#3b5bb5a64dcf2851b3d990a5dc9937536640df7a" }
+version = "1.5.1.dev1+g9205becda"
+source = { git = "https://github.com/ClimateImpactLab/pyCIAM?rev=9205becdacf1607df2b497c9f3bbeb81ae6851bd#9205becdacf1607df2b497c9f3bbeb81ae6851bd" }
 resolution-markers = [
     "platform_machine == 'x86_64' and sys_platform == 'linux'",
     "platform_machine == 'arm64' and sys_platform == 'darwin'",
