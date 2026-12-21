@@ -47,7 +47,7 @@ amd = { qos = "amd", nodes = 20, node_cores = 128, node_mem = "244G", hours = 36
 [slurm.images]
 inequality = "{project}/containers/pyciam-hpc-0.1.0.dev0+ge92c6ea-inequality.sif"
 regional-scc = "{work}/containers/pyciam-hpc-0.2.0.dev0+g760690b-regional-scc.sif"
-pyciam-dike-km2 = "{project}/containers/pyciam-hpc-0.3.0.dev0+g2ec2642-pyciam-dike-km2.sif"
+pyciam-dike-km2 = "{project}/containers/pyciam-hpc-0.3.0.dev0+g6976f5b-pyciam-dike-km2.sif"
 
 # By kind of step. task_seconds is the time of one task, a store step being one, with
 # both cil nodes busy: a job asks for twice its tasks' time plus ten minutes. An array
