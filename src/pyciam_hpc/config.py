@@ -255,7 +255,7 @@ class Config:
     trajectories: Trajectories | None = dataclasses.field(default=None, metadata=LATER)
     debug: Debug | None = dataclasses.field(default=None, metadata=LATER)
     socioeconomics: Socioeconomics | None = dataclasses.field(default=None, metadata=LATER)
-    # the engine whose stages run with this engine's pyCIAM, from the engine's file
+    # the project whose stages run: this one, or the one its file names
     stages: str = ""
 
     def to_dict(self):
@@ -271,7 +271,7 @@ class Config:
         """sha256 of what decides the stores' contents.
 
         Not the site, which only says where they are, nor the scenarios, whose
-        stores are named by scenario, nor the stages, which the engine's name decides.
+        stores are named by scenario, nor the stages, which the project decides.
         """
         payload = _plain(self, hashing=True)
         payload = {k: v for k, v in payload.items() if k not in ("site", "scenarios", "stages")}
@@ -287,6 +287,7 @@ def resolve(site, project, subset=None, overrides=(), scenarios=None, existing=(
     config_dir = Path(config_dir or CONFIG_DIR)
     merged = {"site": _read(config_dir / "sites", site)}
     _merge(merged, _read(config_dir / "projects", project))
+    stages = merged.get("stages", project)
     if subset:
         _merge(merged, _read(config_dir / "subsets", subset))
     for text in overrides:
@@ -301,9 +302,9 @@ def resolve(site, project, subset=None, overrides=(), scenarios=None, existing=(
 
     if merged.get("project") != project:
         raise ConfigError(f"projects/{project}.toml sets project = {merged.get('project')!r}")
-    if "stages" in merged:
-        raise ConfigError("stages: an engine's file sets it, in config/engines")
-    merged["stages"] = _stages(config_dir / "engines", merged.get("engine"))
+    if merged.get("stages", project) != stages:
+        raise ConfigError("stages: a project's file sets it, in config/projects")
+    merged["stages"] = _stages(config_dir, project, stages, merged.get("engine"))
     merged["scenarios"] = _scenarios(merged.get("scenarios"), project, config_dir)
 
     config = _build(Config, merged, "")
@@ -428,14 +429,17 @@ def _check_slurm(slurm):
                 raise ConfigError(f"{where}.task_mem = {job.task_mem!r} is not like 4G or 500M")
 
 
-def _stages(directory, name):
-    """The engine whose stages run with the pyCIAM of the engine `name`: itself, or the
-    one its file names under `stages`, an engine with stages of its own."""
-    if not (directory / f"{name}.toml").is_file():
-        raise ConfigError(f"engine {name!r} has no file in {directory}")
-    stages = _read(directory, name).get("stages", name)
-    if stages != name and _read(directory, stages).get("stages", stages) != stages:
-        raise ConfigError(f"engines/{name}.toml: {stages} runs with the stages of another engine")
+def _stages(config_dir, project, stages, engine):
+    """The project whose stages run for `project`: itself, or the one its file names
+    under `stages`, a project with stages of its own. The engine's file names it among
+    the projects whose stages call its pyCIAM."""
+    if stages != project and _read(config_dir / "projects", stages).get("stages", stages) != stages:
+        raise ConfigError(f"projects/{project}.toml: {stages} runs the stages of another project")
+    directory = config_dir / "engines"
+    if not (directory / f"{engine}.toml").is_file():
+        raise ConfigError(f"engine {engine!r} has no file in {directory}")
+    if stages not in _read(directory, engine).get("projects", ()):
+        raise ConfigError(f"engines/{engine}.toml: the stages of {stages} do not run with it")
     return stages
 
 

@@ -9,7 +9,7 @@ from pyciam_hpc.config import ConfigError
 from pyciam_hpc.stages.calc import segment_of
 from pyciam_hpc.tasks import TaskGrid
 
-ENGINES = ("inequality",)
+PROJECTS = ("inequality",)
 
 
 class Optimize(stages.TaskStep):

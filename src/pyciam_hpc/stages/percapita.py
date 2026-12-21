@@ -21,7 +21,7 @@ from pyciam_hpc import registry, stages, trajectories, zarrio
 from pyciam_hpc.stages import physical
 from pyciam_hpc.tasks import TaskGrid
 
-ENGINES = ("regional-scc",)
+PROJECTS = ("regional-scc",)
 
 CASE = "optimalfixed"
 GMSL = "gsl_msl05"

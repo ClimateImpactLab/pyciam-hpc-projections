@@ -1,4 +1,4 @@
-"""Stage 3 with the regional-scc engine: one refA per segment, the adaptation height it
+"""Stage 3 of regional-scc: one refA per segment, the adaptation height it
 has before climate change. pyCIAM optimises it under the median, over the samples, of the
 sea level without climate change."""
 
@@ -12,7 +12,7 @@ from pyciam_hpc.config import ConfigError
 from pyciam_hpc.stages.slr import LAND_MOTION, SEA_LEVEL
 from pyciam_hpc.tasks import TaskGrid
 
-ENGINES = ("regional-scc",)
+PROJECTS = ("regional-scc",)
 
 QUANTILE = 0.5
 

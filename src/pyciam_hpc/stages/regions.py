@@ -1,4 +1,4 @@
-"""Stage 6 with the regional-scc engine: the costs summed to impact regions, in the output
+"""Stage 6 of regional-scc: the costs summed to impact regions, in the output
 year's dollars, and with them the physical quantities a run stores.
 
 The last digits of a float32 sum depend on the order of its terms. pyCIAM's own runs added
@@ -14,7 +14,7 @@ from pyciam_hpc import deflator, probe, stages, zarrio
 from pyciam_hpc.stages import physical
 from pyciam_hpc.tasks import TaskGrid
 
-ENGINES = ("regional-scc",)
+PROJECTS = ("regional-scc",)
 
 # as pyCIAM's runs chunked their finals: about 100 MB with every year and trajectory
 REGION_CHUNK = 2

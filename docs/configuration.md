@@ -12,7 +12,7 @@ uv run pyciam-hpc plan --site rcc --project regional-scc --subset smoke-scc --sc
 Later layers win:
 
 1. `config/sites/<site>.toml`: roots, read-only paths and, under `[slurm]`, how steps run as jobs.
-2. `config/projects/<name>.toml`: engine, scenarios, chunks, dollars, VSL, outputs, inputs, existing results and pyCIAM parameters.
+2. `config/projects/<name>.toml`: engine, scenarios, chunks, dollars, VSL, outputs, inputs, existing results and pyCIAM parameters. A project runs its own stages, or those of the project it names under `stages`.
 3. `config/subsets/<name>.toml`, optional: a smaller run.
 4. `--scenarios`, `--existing STEP=PATH`, and `--set KEY=VALUE` with VALUE read as TOML.
 

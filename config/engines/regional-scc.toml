@@ -1,7 +1,9 @@
 # The pin is the dependency group of the same name in pyproject.toml.
 name = "regional-scc"
+# the projects whose stages call this pyCIAM
+projects = ["regional-scc"]
 
-# What the stages take from pyCIAM; container/check_image.py resolves each.
+# What those stages take from pyCIAM; container/check_image.py resolves each.
 requires = [
     "pyCIAM.constants.COSTTYPES",
     "pyCIAM.constants.SOLVCASES",

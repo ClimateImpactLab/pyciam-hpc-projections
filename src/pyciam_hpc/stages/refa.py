@@ -11,7 +11,7 @@ from pyciam_hpc import stages, zarrio
 from pyciam_hpc.config import ConfigError
 from pyciam_hpc.tasks import TaskGrid
 
-ENGINES = ("inequality",)
+PROJECTS = ("inequality",)
 
 
 class Refa(stages.TaskStep):

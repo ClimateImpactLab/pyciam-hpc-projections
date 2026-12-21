@@ -46,17 +46,17 @@ def installed_pyciam():
     return next(s["group"] for s in sources["python-ciam"] if s["rev"] == commit)
 
 
-def installed_engine():
-    """The engine whose stages run with that pyCIAM."""
-    name = installed_pyciam()
-    engine = tomllib.loads((ROOT / "config" / "engines" / f"{name}.toml").read_text())
-    return engine.get("stages", name)
+def runs_project(project):
+    """Whether the stages of a project call that pyCIAM."""
+    engine = ROOT / "config" / "engines" / f"{installed_pyciam()}.toml"
+    return project in tomllib.loads(engine.read_text())["projects"]
 
 
-def needs_engine(name):
-    """For a test that calls pyCIAM itself, which only the environments of the engines
-    with that interface can."""
-    return pytest.mark.skipif(installed_engine() != name, reason=f"runs with the {name} engine")
+def needs_project(project):
+    """For a test that calls pyCIAM itself as the stages of a project do, which only the
+    environments of its engines can."""
+    reason = f"the stages of {project} do not run with this pyCIAM"
+    return pytest.mark.skipif(not runs_project(project), reason=reason)
 
 
 def write_v3(ds, path, **kwargs):
@@ -272,8 +272,8 @@ def calc_all_cases(fts_map, params, econ_input_path, slr_input_paths, **kwargs):
 @pytest.fixture
 def model(monkeypatch):
     """pyCIAM's get_refA and calc_all_cases, with arithmetic in place of the model."""
-    if installed_engine() != "inequality":
-        pytest.skip("the stages it stands in for call the inequality engine")
+    if not runs_project("inequality"):
+        pytest.skip("the stages it stands in for do not run with this pyCIAM")
     import pyCIAM.run
 
     monkeypatch.setattr(pyCIAM.run, "get_refA", get_refa)

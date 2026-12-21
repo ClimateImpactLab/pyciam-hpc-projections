@@ -4,7 +4,7 @@ value is pyCIAM's cost of that type, in every case."""
 import numpy as np
 import pytest
 import xarray as xr
-from conftest import installed_pyciam, needs_engine
+from conftest import installed_pyciam, needs_project
 
 from pyciam_hpc.stages import StepError, physical
 
@@ -160,7 +160,7 @@ def priced(exposure, inputs, level, case, q):
     return out
 
 
-@needs_engine("regional-scc")
+@needs_project("regional-scc")
 def test_each_quantity_times_its_unit_value_is_pyciams_cost(region):
     from pyCIAM.constants import COSTTYPES, SOLVCASES
 
@@ -181,7 +181,7 @@ def test_each_quantity_times_its_unit_value_is_pyciams_cost(region):
     assert costs.any(axis=(0, 2, 3, 4, 5)).all()
 
 
-@needs_engine("regional-scc")
+@needs_project("regional-scc")
 def test_the_quantities_are_those_of_the_case_each_trajectory_chose(region):
     from pyCIAM.constants import SOLVCASES
 

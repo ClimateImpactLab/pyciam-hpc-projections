@@ -122,21 +122,41 @@ def test_engine_must_exist():
         cfg.resolve("rcc", "inequality", overrides=["engine=other"])
 
 
-def test_an_engine_runs_with_the_stages_its_file_names(config_dir):
+def test_an_engine_runs_the_projects_its_file_names(config_dir):
     base = cfg.resolve("rcc", "regional-scc")
-    assert (base.engine, base.stages) == ("regional-scc", "regional-scc")
     other = cfg.resolve("rcc", "regional-scc", overrides=["engine=pyciam-dike-km2"])
-    assert (other.engine, other.stages) == ("pyciam-dike-km2", "regional-scc")
+    assert (base.engine, other.engine) == ("regional-scc", "pyciam-dike-km2")
     # another pyCIAM gives other results
     assert other.hash != base.hash
-    third = 'name = "third"\nstages = "pyciam-dike-km2"\nrequires = []\n'
+    with pytest.raises(ConfigError, match="the stages of inequality do not run with it"):
+        cfg.resolve("rcc", "inequality", overrides=["engine=regional-scc"])
+    third = 'name = "third"\nprojects = ["inequality"]\nrequires = []\n'
     (config_dir / "engines" / "third.toml").write_text(third)
-    with pytest.raises(ConfigError, match="runs with the stages of another engine"):
+    with pytest.raises(ConfigError, match="the stages of regional-scc do not run with it"):
         cfg.resolve("rcc", "regional-scc", overrides=["engine=third"], config_dir=config_dir)
-    project = config_dir / "projects" / "regional-scc.toml"
-    project.write_text('stages = "inequality"\n' + project.read_text())
-    with pytest.raises(ConfigError, match="an engine's file sets it"):
-        cfg.resolve("rcc", "regional-scc", config_dir=config_dir)
+    config = cfg.resolve("rcc", "inequality", overrides=["engine=third"], config_dir=config_dir)
+    assert (config.engine, config.stages) == ("third", "inequality")
+
+
+def test_a_project_runs_its_stages_or_those_its_file_names(config_dir):
+    text = (config_dir / "projects" / "inequality.toml").read_text()
+
+    def resolve(project, first, overrides=()):
+        (config_dir / "projects" / f"{project}.toml").write_text(
+            text.replace('project = "inequality"', first)
+        )
+        layers = {"overrides": overrides, "scenarios": ["income-local.climate-local"]}
+        return cfg.resolve("rcc", project, config_dir=config_dir, **layers)
+
+    paper = resolve("paper", 'project = "paper"\nstages = "inequality"')
+    assert (paper.project, paper.stages) == ("paper", "inequality")
+    assert paper.hash != cfg.resolve("rcc", "inequality").hash
+    with pytest.raises(ConfigError, match="a project's file sets it"):
+        resolve("paper", 'project = "paper"\nstages = "inequality"', ['stages="regional-scc"'])
+    with pytest.raises(ConfigError, match="paper runs the stages of another project"):
+        resolve("second", 'project = "second"\nstages = "paper"')
+    with pytest.raises(ConfigError, match="the stages of paper do not run with it"):
+        resolve("paper", 'project = "paper"')
 
 
 def test_scenarios_by_name_or_id_once_each():

@@ -1,4 +1,4 @@
-"""Stages 4 and 5 with the regional-scc engine, in one step: the costs of every adaptation
+"""Stages 4 and 5 of regional-scc, in one step: the costs of every adaptation
 case, the least-cost case of each segment, and of the costs the two cases the finals keep.
 
 Every case's costs in every model year are too many to store, and the least-cost case is
@@ -21,7 +21,7 @@ from pyciam_hpc.stages import physical
 from pyciam_hpc.stages.slr import LAND_MOTION, SEA_LEVEL
 from pyciam_hpc.tasks import TaskGrid
 
-ENGINES = ("regional-scc",)
+PROJECTS = ("regional-scc",)
 
 NO_ADAPTATION = "noAdaptation"
 # what pyCIAM takes off the NPV of no adaptation, so that a tie goes to it

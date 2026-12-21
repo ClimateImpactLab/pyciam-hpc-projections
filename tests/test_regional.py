@@ -1,4 +1,4 @@
-"""The stages of the regional-scc engine, with pyCIAM's model calls replaced by arithmetic
+"""The stages of regional-scc, with pyCIAM's model calls replaced by arithmetic
 that takes the arguments pyCIAM 1.5.0 does."""
 
 import json

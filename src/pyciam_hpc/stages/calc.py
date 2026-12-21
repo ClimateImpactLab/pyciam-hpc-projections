@@ -9,7 +9,7 @@ from pyciam_hpc import probe, stages, zarrio
 from pyciam_hpc.config import ConfigError
 from pyciam_hpc.tasks import TaskGrid
 
-ENGINES = ("inequality",)
+PROJECTS = ("inequality",)
 
 
 def segment_of(region):

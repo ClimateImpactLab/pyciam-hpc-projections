@@ -267,17 +267,16 @@ def load(config, paths, step):
     }
     if step.existing:
         raise ConfigError(f"{step.name} is an existing result and does not run")
-    # each stage module names the engines whose pyCIAM it calls; an engine with
-    # another's interface runs with that engine's stages
+    # each stage module names the projects whose stages it holds
     runners = [
         runner
         for runner in kinds.get(step.kind, ())
-        if config.stages in sys.modules[runner.__module__].ENGINES
+        if config.stages in sys.modules[runner.__module__].PROJECTS
     ]
     runner = runners[0] if runners else None
     if runner is None:
         raise ConfigError(
-            f"{step.name}: the stages do not produce it with the {config.engine} engine; "
+            f"{step.name}: the stages of {config.stages} do not produce it; "
             "give it under [existing]"
         )
     for name, path in step.reads.items():

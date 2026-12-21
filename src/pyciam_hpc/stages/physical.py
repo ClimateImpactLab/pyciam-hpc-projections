@@ -26,7 +26,7 @@ from pyciam_hpc.config import QUANTITIES
 from pyciam_hpc.stages import StepError
 
 # the engines whose costs the quantities are checked against
-ENGINES = ("regional-scc",)
+PROJECTS = ("regional-scc",)
 
 NAMES = QUANTITIES
 # the quantities behind each cost type of storms

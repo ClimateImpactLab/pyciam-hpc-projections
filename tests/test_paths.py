@@ -151,7 +151,8 @@ def test_a_plan_is_made_without_an_input_the_project_does_not_set(tmp_path):
     config_dir = shutil.copytree(cfg.CONFIG_DIR, tmp_path / "config")
     text = (config_dir / "projects" / "inequality.toml").read_text()
     lines = [line for line in text.splitlines() if not line.startswith("coastal_gadmids")]
-    text = "\n".join(lines).replace('project = "inequality"', 'project = "inland"')
+    renamed = 'project = "inland"\nstages = "inequality"'
+    text = "\n".join(lines).replace('project = "inequality"', renamed)
     (config_dir / "projects" / "inland.toml").write_text(text)
     scenario = ["income-local.climate-local"]
     config = cfg.resolve("rcc", "inland", scenarios=scenario, config_dir=config_dir)

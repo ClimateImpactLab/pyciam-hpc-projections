@@ -17,7 +17,7 @@ from pyciam_hpc import deflator, zarrio
 from pyciam_hpc.config import ConfigError
 from pyciam_hpc.stages import StepError, StoreStep
 
-ENGINES = ("inequality", "regional-scc")
+PROJECTS = ("inequality", "regional-scc")
 
 # By country: the population pop_scale is over, the numbers of the capital projection,
 # and whether the Penn World Table has it.

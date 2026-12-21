@@ -10,7 +10,7 @@ from conftest import (
     SCENARIOS,
     SEG_IRS,
     SEGS,
-    needs_engine,
+    needs_project,
     npv_value,
     pool_runner,
     refa_value,
@@ -71,8 +71,8 @@ def test_the_regional_engine_reads_the_exposure_under_its_own_names(regional):
     xr.testing.assert_identical(ir.rho, source.rho)
 
 
-@needs_engine("regional-scc")
-def test_the_regional_engine_collapses_the_store_it_is_given(regional):
+@needs_project("regional-scc")
+def test_regional_scc_collapses_the_store_it_is_given(regional):
     paths = regional()
     step(paths, "sliiders").run()
     runner = step(paths, "sliiders-seg")
@@ -495,7 +495,7 @@ def test_existing_results_do_not_run(run, model):
     with pytest.raises(ConfigError, match="existing result and does not run"):
         stages.load(other.config, other, other.step("refa:income-local"))
     slr = Step(1, "slr", {}, {"slr": paths.stores / "slr.zarr"})
-    with pytest.raises(ConfigError, match="the stages do not produce it"):
+    with pytest.raises(ConfigError, match="the stages of inequality do not produce it"):
         stages.load(paths.config, paths, slr)
 
 
