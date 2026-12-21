@@ -1,0 +1,5 @@
+run,engine,pyciam,commit,land_2000,config
+small-pyciam-1.5.0-store,regional-scc,1.5.0,057a3d4,store,d87ef4577fe3
+small-dike-km2-store,pyciam-dike-km2,1.5.1.dev1+g3b5bb5a64,3b5bb5a,store,8e275150f868
+small-dike-km2-income-population,pyciam-dike-km2,1.5.1.dev1+g3b5bb5a64,3b5bb5a,income-population,f26f15a1ad63
+small-dike-km2-income-without-pwt,pyciam-dike-km2,1.5.1.dev1+g3b5bb5a64,3b5bb5a,income-without-pwt,f075d302019d
