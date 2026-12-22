@@ -17,9 +17,10 @@ from pyciam_hpc import deflator, zarrio
 from pyciam_hpc.config import ConfigError
 from pyciam_hpc.stages import StepError, StoreStep
 
-ENGINES = ("inequality", "regional-scc")
+PROJECTS = ("inequality", "regional-scc")
 
-# By country: the population pop_scale is over, and the numbers of the capital projection.
+# By country: the population pop_scale is over, the numbers of the capital projection,
+# and whether the Penn World Table has it.
 COUNTRIES = Path(__file__).resolve().parents[3] / "data" / "sliiders-countries.csv"
 
 # rho is income over income plus that of this country in this year
@@ -39,6 +40,10 @@ DEPRECIATION = 0.04415779123600164
 # The log growth of land and wetland values in a year: a constant, the log growth of
 # population and of income per capita times these, and this share of last year's growth.
 LAND_CONSTANT, LAND_POPULATION, LAND_INCOME, LAND_KEPT = -0.006, 0.313, 0.565, 0.402
+# What a lasting change of income or population does to them in the end: each log point
+# of it, its coefficient over what is not kept of a year's growth (0.945 and 0.523).
+LAND_INCOME_LASTING = LAND_INCOME / (1 - LAND_KEPT)
+LAND_POPULATION_LASTING = LAND_POPULATION / (1 - LAND_KEPT)
 
 ORDER = ("ssp", "iam", "year")
 
@@ -126,6 +131,24 @@ def appreciation(old, income, people, start):
     return out
 
 
+def land_scale(old, income, people, numbers, at, land):
+    """What multiplies the land values of the year at index `at`, from which the rule
+    grows them, by (country, ssp, iam); None where they stay the input store's. It is the
+    income of that year over the store's, to the power of a lasting change, and with
+    "income-population" the same for population. "income-without-pwt" scales only the
+    countries the Penn World Table lacks."""
+    if land == "store":
+        return None
+
+    def over(new, name):
+        return new[..., at] / _values(old, name, "country")[..., at]
+
+    scale = over(income, "ypcc") ** LAND_INCOME_LASTING
+    if land == "income-population":
+        return scale * over(people, "pop_scale") ** LAND_POPULATION_LASTING
+    return np.where(numbers["pwt"][:, None, None] == 0, scale, 1.0)
+
+
 def capital(kept, gdp, gdp_after, numbers, ssps, years):
     """K_scale: the input store's through CAPITAL_START, then the projection on this GDP.
     gdp_after is the GDP of the year after the last."""
@@ -154,11 +177,12 @@ def _values(old, name, lead):
     return old[name].transpose(lead, *ORDER).values
 
 
-def rebuild(old, years, ypcc, pop_scale, ypc, numbers, vsl_over_income):
+def rebuild(old, years, ypcc, pop_scale, ypc, numbers, vsl_over_income, land="store"):
     """The store `old` with its income, population, capital and land values from these
     series. years are theirs: they end a year after the store's last, for the growth of
     its last year. ypcc and pop_scale are by (country, ssp, iam, year) over them, ypc by
-    (seg_ir, ssp, iam, year) over those of the store, 0 where a region has no income."""
+    (seg_ir, ssp, iam, year) over those of the store, 0 where a region has no income.
+    land is socioeconomics.land_2000."""
     store_years = old.year.values
     start, n = int(np.searchsorted(store_years, years[0])), len(store_years)
     if list(years) != list(range(int(store_years[start]), int(store_years[-1]) + 2)):
@@ -199,10 +223,13 @@ def rebuild(old, years, ypcc, pop_scale, ypc, numbers, vsl_over_income):
     # land values grow from the last year whose income and population are the store's
     first = max(start, 1)
     grown = appreciation(old, income, people, first)
+    scale = land_scale(old, income, people, numbers, first - 1, land)
     for name in ("interior", "wetlandservice"):
         kept = _values(old, name, "country")
         values = kept[..., first - 1 : first] * grown
         values[..., :first] = kept[..., :first]
+        if scale is not None:
+            values[..., first - 1 :] *= scale[..., None]
         out[name] = (values, "country")
     new = old.copy()
     for name, (values, lead) in out.items():
@@ -230,15 +257,18 @@ class PanelStore(StoreStep):
         old = xr.open_zarr(str(self.step.reads["sliiders_ir"]), chunks=None)
         numbers = countries(zarrio.strings(old.country.values).tolist())
         years, ypcc, pop_scale, ypc, filled = self.series(old, numbers)
-        new = rebuild(old, years, ypcc, pop_scale, ypc, numbers, settings.vsl_over_income)
-        new.attrs["socioeconomics"] = json.dumps(
-            {
-                "income": list(settings.income),
-                "dollar_year": settings.dollar_year,
-                "years": [int(years[0]), int(years[-2])],
-                "filled": filled,
-            }
+        new = rebuild(
+            old, years, ypcc, pop_scale, ypc, numbers, settings.vsl_over_income, settings.land_2000
         )
+        described = {
+            "income": list(settings.income),
+            "dollar_year": settings.dollar_year,
+            "years": [int(years[0]), int(years[-2])],
+            "filled": filled,
+        }
+        if settings.land_2000 != "store":
+            described["land_2000"] = settings.land_2000
+        new.attrs["socioeconomics"] = json.dumps(described)
         return new
 
     def series(self, old, numbers):

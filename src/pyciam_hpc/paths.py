@@ -1,5 +1,6 @@
 """Every path a run reads and writes, from its config and run id."""
 
+import collections
 import collections.abc
 import dataclasses
 import getpass
@@ -109,6 +110,32 @@ def expand_roots(roots):
             values[name] = fill(template, values, f"site.roots.{name}")
             del pending[name]
     return {name: _path(values[name], f"site.roots.{name}") for name in templates}
+
+
+def wanted(plan):
+    """The names of the steps a run has to make: those of its last stage and, back from
+    them, the steps that write what each reads. An existing result reads nothing, so no
+    step is made for it alone."""
+    wanted, writers = set(), collections.defaultdict(list)
+    for step in plan:
+        for path in step.writes.values():
+            writers[path].append(step)
+    last = max(step.stage for step in plan)
+    queue = [step for step in plan if step.stage == last and not step.existing]
+    order = {step.name: i for i, step in enumerate(plan)}
+    while queue:
+        step = queue.pop()
+        if step.name in wanted:
+            continue
+        wanted.add(step.name)
+        for path in step.reads.values():
+            # stage 5 reads the store it writes, which stage 4 wrote before
+            queue += [
+                other
+                for other in writers.get(path, ())
+                if not other.existing and order[other.name] < order[step.name]
+            ]
+    return wanted
 
 
 class RunPaths:

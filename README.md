@@ -10,6 +10,7 @@ Per-capita coastal damages for the regional SCC and coastal costs for the inequa
 - `scripts/`: the uv wrapper the justfile uses.
 - `src/pyciam_hpc/`: the package and its CLI.
 - `tests/`: unit tests, run on a laptop.
+- `workflow/`: the Snakefile that makes the runs of `config/runs.toml`, its profile for the RCC, the okasa specs of the projects and `record.py`, which writes a run's okasa plan and record.
 
 ## Installation
 
@@ -29,7 +30,7 @@ uv run pyciam-hpc probe --site rcc --project inequality refa:income-local
 uv run pyciam-hpc jobs --site rcc --project inequality
 ```
 
-`plan` prints what each step reads and writes, `resolve` the resolved config and its hash. `run` runs one step, `probe` counts its unfinished tasks, and `jobs` writes the SLURM jobs of the steps that can run.
+`plan` prints what each step reads and writes, `resolve` the resolved config and its hash. `run` runs one step, `probe` counts its unfinished tasks, and `jobs` writes the SLURM jobs of the steps that can run. `stage` runs a stage's steps, which is what the jobs of `workflow/Snakefile` call.
 
 ## Compute
 

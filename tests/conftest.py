@@ -35,18 +35,28 @@ OVERRIDES = [
 ]
 
 
-def installed_engine():
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def installed_pyciam():
     """The engine whose pyCIAM this environment holds: an environment holds one."""
     dist = importlib.metadata.distribution("python-ciam")
     commit = json.loads(dist.read_text("direct_url.json"))["vcs_info"]["commit_id"]
-    pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
-    sources = tomllib.loads(pyproject.read_text())["tool"]["uv"]["sources"]["python-ciam"]
-    return next(source["group"] for source in sources if source["rev"] == commit)
+    sources = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["uv"]["sources"]
+    return next(s["group"] for s in sources["python-ciam"] if s["rev"] == commit)
 
 
-def needs_engine(name):
-    """For a test that calls pyCIAM itself, which only one engine's environment can."""
-    return pytest.mark.skipif(installed_engine() != name, reason=f"runs with the {name} engine")
+def runs_project(project):
+    """Whether the stages of a project call that pyCIAM."""
+    engine = ROOT / "config" / "engines" / f"{installed_pyciam()}.toml"
+    return project in tomllib.loads(engine.read_text())["projects"]
+
+
+def needs_project(project):
+    """For a test that calls pyCIAM itself as the stages of a project do, which only the
+    environments of its engines can."""
+    reason = f"the stages of {project} do not run with this pyCIAM"
+    return pytest.mark.skipif(not runs_project(project), reason=reason)
 
 
 def write_v3(ds, path, **kwargs):
@@ -136,6 +146,7 @@ amd = {{ qos = "amd-qos", nodes = 2, node_cores = 2, node_mem = "64G", hours = 3
 [slurm.images]
 inequality = "{{project}}/containers/test.sif"
 regional-scc = "{{project}}/containers/test.sif"
+pyciam-dike-km2 = "{{project}}/containers/test.sif"
 
 [slurm.jobs]
 gate = {{ task_seconds = 300, mem = "4G" }}
@@ -201,8 +212,16 @@ def regional(run):
     return make
 
 
+MODEL_YEARS = np.arange(2005, 2031)
+
+
 def refa_value(seg, sample):
     return int(seg[-1]) + sample / 100
+
+
+def refa_npv(case, seg, sample):
+    """The NPV refA's case is chosen by: another case from cell to cell, and never a tie."""
+    return 1000.0 + ((case * 37 + (int(seg[-1]) * 7 + sample) * 11) % 101) * 10 + case / 7
 
 
 def npv_value(case, region, scenario, sample, ssp, iam):
@@ -212,69 +231,120 @@ def npv_value(case, region, scenario, sample, ssp, iam):
     return 1000.0 + ((case * 37 + cell * 11) % 101) * 10 + case / 7
 
 
-def get_refa(fts_map, output_path, econ_input_path, slr_input_path, params, **kwargs):
-    from pyCIAM.io import save_to_zarr_region
-
-    segs, samples = fts_map
-    assert set(segs) <= set(xr.open_zarr(econ_input_path).seg.values)
-    # as pyCIAM, which squeezes a dimension of one element away before it selects on it
-    if len(segs) == 1 or len(samples) == 1:
-        raise KeyError("'seg' is not a valid dimension or coordinate")
-    values = [[refa_value(seg, sample) for sample in samples] for seg in segs]
-    refa = xr.DataArray(
-        values, dims=("seg", "sample"), coords={"seg": segs, "sample": samples}, name="refA"
+def filled(coords, value):
+    """An array over the coordinates, of value(position of the first, labels of the rest)."""
+    out = xr.DataArray(
+        np.zeros([len(v) for v in coords.values()]), dims=list(coords), coords=coords
     )
-    refa["case"] = (("seg", "sample"), np.zeros_like(values, dtype="uint8"))
-    save_to_zarr_region(refa, output_path, storage_options=kwargs["storage_options"])
+    for index in np.ndindex(out.shape):
+        labels = [v[i] for v, i in zip(coords.values(), index, strict=True)]
+        out.values[index] = value(index[0], *labels[1:])
+    return out
 
 
-def calc_all_cases(fts_map, params, econ_input_path, slr_input_paths, **kwargs):
+def load_ciam_inputs(econ, slr, params, **kwargs):
+    """pyCIAM.io.load_ciam_inputs: the segments or regions of a task, and one trajectory
+    for each pair of scenario and sample of its filter."""
+    seg_var = kwargs.get("seg_var", "seg")
+    names = list(kwargs["selectors"][seg_var])
+    assert set(names) <= set(xr.open_zarr(econ, chunks=None)[seg_var].values)
+    assert kwargs["mc_dim"] == "sample" and kwargs["quantiles"] is None
+    assert kwargs["storage_options"] is None
+    pairs = list(kwargs["scen_mc_filter"])
+    scenarios = list(dict.fromkeys(scenario for scenario, _ in pairs))
+    if seg_var == "seg":
+        # refA: the sea level without climate change alone, under one SSP and model
+        assert isinstance(slr, str) and scenarios == ["ncc"] and "slr_names" not in kwargs
+        assert (kwargs["include_cc"], kwargs["include_ncc"]) == (False, True)
+        assert (kwargs["ssp"], kwargs["iam"]) == ("SSP2", "IIASA")
+    else:
+        assert len(slr) == 1 and kwargs["slr_names"] == ["ar6"]
+        assert scenarios == [*SCENARIOS, "ncc_ar6"]
+    for store in (*([slr] if isinstance(slr, str) else slr), kwargs["surge_lookup_store"]):
+        xr.open_zarr(store, chunks=None)
+    inputs = xr.Dataset(
+        # the NPV is the costs of its first year
+        {
+            "dfact": ("year", (params["npv_start"] == MODEL_YEARS).astype(float)),
+            "npv_start": params["npv_start"],
+        },
+        coords={"year": MODEL_YEARS, "seg": names},
+    )
+    sea = xr.DataArray(
+        np.zeros((len(pairs), len(names), len(MODEL_YEARS))),
+        dims=("scen_mc", "seg", "year"),
+        coords={
+            "scen_mc": np.array([f"{scenario}_{sample}" for scenario, sample in pairs], object),
+            "scenario": ("scen_mc", np.array([scenario for scenario, _ in pairs], object)),
+            # as objects, which pyCIAM gives when it loads no scenario with climate change
+            "sample": ("scen_mc", np.array([sample for _, sample in pairs], object)),
+            "seg": names,
+            "year": MODEL_YEARS,
+        },
+    )
+    return inputs, sea, "the surge lookup"
+
+
+def calc_costs(
+    inputs, sea, surge_lookup, elev_chunksize=None, min_R_noadapt=None, return_year0_hts=False
+):
+    """pyCIAM.run.calc_costs: by case and cost type, for the sea level by sample it is
+    given. The year the NPV counts holds it whole, in the first cost type."""
     from pyCIAM.constants import COSTTYPES, SOLVCASES
 
-    regions, samples = fts_map
-    assert kwargs["output_path"] is None
-    # as pyCIAM reads refA
-    segs = ["_".join(r.split("_")[:2]) for r in regions]
-    refa = xr.open_zarr(kwargs["refA_path"], chunks=None).refA.sel(seg=segs).drop_vars("case")
-    assert refa.sel(sample=list(samples)).notnull().all()
-    scenarios = ["ncc_" + kwargs["slr_names"][0], *SCENARIOS]
+    assert surge_lookup == "the surge lookup"
+    names, samples = list(inputs.seg.values), [int(s) for s in sea.sample.values]
+    year = xr.DataArray(MODEL_YEARS, dims="year", coords={"year": MODEL_YEARS})
+    costtype = xr.DataArray(np.arange(1, 7), dims="costtype", coords={"costtype": COSTTYPES})
+    whole = (costtype == 1) * (year == MODEL_YEARS[0])
+    if return_year0_hts:
+        # refA: by segment and sample, with the first height of every case
+        assert "scenario" not in sea.dims and min_R_noadapt is None and elev_chunksize is None
+        npv = filled({"case": SOLVCASES, "seg": names, "sample": samples}, refa_npv)
+        height = filled(
+            {"case": SOLVCASES, "seg": names, "sample": samples}, lambda _, *c: refa_value(*c)
+        )
+        # the height the stage keeps, and another in the cases it does not choose
+        return npv * whole, height.where(npv == npv.min("case"), -1.0)
+    # one elevation slice at a time, from the refA of each region's segment and sample
+    assert elev_chunksize == 1 and list(min_R_noadapt.seg.values) == names
+    for name in names:
+        for sample in samples:
+            height = refa_value("_".join(name.split("_")[:2]), sample)
+            assert float(min_R_noadapt.sel(seg=name, sample=sample)) == height
     coords = {
         "case": SOLVCASES,
-        "seg_ir": list(regions),
-        "scenario": scenarios,
-        "sample": list(samples),
+        "seg": names,
+        "scenario": list(sea.scenario.values),
+        "sample": samples,
         "ssp": SSPS,
         "iam": IAMS,
     }
-    npv = xr.DataArray(
-        np.zeros([len(v) for v in coords.values()]), dims=list(coords), coords=coords
-    )
-    for index in np.ndindex(npv.shape):
-        labels = [v[i] for v, i in zip(coords.values(), index, strict=True)]
-        npv.values[index] = npv_value(index[0], *labels[1:])
-    year = xr.DataArray(np.arange(2005, 2031), dims="year", coords={"year": np.arange(2005, 2031)})
-    costtype = xr.DataArray(np.arange(1, 7), dims="costtype", coords={"costtype": COSTTYPES})
+    npv = filled(coords, npv_value)
     costs = npv * costtype / 21 * (1 + (year - 2005) / 100)
-    return xr.Dataset({"costs": costs.transpose("seg_ir", ...), "npv": npv})
+    return xr.where(year == MODEL_YEARS[0], npv * whole, costs).transpose("seg", ...)
 
 
 @pytest.fixture
 def model(monkeypatch):
-    """pyCIAM's get_refA and calc_all_cases, with arithmetic in place of the model."""
-    if installed_engine() != "inequality":
-        pytest.skip("the stages it stands in for call the inequality engine")
+    """pyCIAM's load_ciam_inputs and calc_costs as the inequality stages call them, with
+    arithmetic in place of the model."""
+    if not runs_project("inequality"):
+        pytest.skip("the stages it stands in for do not run with this pyCIAM")
+    import pyCIAM.io
     import pyCIAM.run
 
-    monkeypatch.setattr(pyCIAM.run, "get_refA", get_refa)
-    monkeypatch.setattr(pyCIAM.run, "calc_all_cases", calc_all_cases)
+    monkeypatch.setattr(pyCIAM.io, "load_ciam_inputs", load_ciam_inputs)
+    monkeypatch.setattr(pyCIAM.run, "calc_costs", calc_costs)
 
 
 def pool_runner(*args, fail=None, die=None):
     """cli._runner for a process of a pool, which starts without the model fixture's
     patches. Its runner fails the task at index `fail` and dies on the one at `die`."""
+    import pyCIAM.io
     import pyCIAM.run
 
-    pyCIAM.run.get_refA, pyCIAM.run.calc_all_cases = get_refa, calc_all_cases
+    pyCIAM.io.load_ciam_inputs, pyCIAM.run.calc_costs = load_ciam_inputs, calc_costs
     runner = cli._runner(*args)
     run = runner.run
 

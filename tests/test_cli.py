@@ -30,7 +30,8 @@ def test_plan_says_which_input_is_not_set(capsys, tmp_path, monkeypatch):
     config_dir = shutil.copytree(cfg.CONFIG_DIR, tmp_path / "config")
     text = (config_dir / "projects" / "inequality.toml").read_text()
     lines = [line for line in text.splitlines() if not line.startswith("coastal_gadmids")]
-    text = "\n".join(lines).replace('project = "inequality"', 'project = "inland"')
+    renamed = 'project = "inland"\nstages = "inequality"'
+    text = "\n".join(lines).replace('project = "inequality"', renamed)
     (config_dir / "projects" / "inland.toml").write_text(text)
     monkeypatch.setattr(cfg, "CONFIG_DIR", config_dir)
     argv = ["plan", "--site", "rcc", "--project", "inland"]

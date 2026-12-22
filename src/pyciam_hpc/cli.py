@@ -1,5 +1,5 @@
 """pyciam-hpc: resolve a run's configuration, show where it reads and writes, and run its
-steps, one by one or as SLURM jobs."""
+steps, one by one, a stage at a time or as SLURM jobs."""
 
 import argparse
 import functools
@@ -7,7 +7,7 @@ import json
 import sys
 
 from pyciam_hpc import config as cfg
-from pyciam_hpc.paths import STAGES, RunPaths
+from pyciam_hpc.paths import STAGES, RunPaths, wanted
 
 
 def _layers(parser):
@@ -68,10 +68,14 @@ def main(argv=None):
         command.add_argument("step", help="a step name, as plan prints it")
     run.add_argument("--template", action="store_true", help="write the empty store and stop")
     run.add_argument("--shard", type=_shard, default=(0, 1), metavar="K/N", help="default: 0/1")
-    run.add_argument(
-        "--workers", type=_workers, default=1, metavar="N", help="tasks at once, a process each"
-    )
     run.add_argument("--overwrite", action="store_true", help="start the step's stores again")
+    stage = commands.add_parser("stage", help="run the unfinished steps of one stage, in order")
+    _layers(stage)
+    stage.add_argument("stage", type=int, choices=sorted(STAGES), help="its number, as plan prints")
+    for command in (run, stage):
+        command.add_argument(
+            "--workers", type=_workers, default=1, metavar="N", help="tasks at once, a process each"
+        )
     jobs = commands.add_parser("jobs", help="write the SLURM jobs of the steps that can run now")
     _layers(jobs)
     jobs.add_argument(
@@ -97,18 +101,24 @@ def main(argv=None):
                 print(f"pyciam-hpc: {e}", file=sys.stderr)
                 return 1
             return 0
-        if args.command in ("run", "probe"):
-            from pyciam_hpc import manifest, stages
+        if args.command == "probe":
+            from pyciam_hpc import stages
 
-            step = stages.load(config, paths, paths.step(args.step))
-            if args.command == "probe":
-                return _step(args, stages, step)
-            manifest.ensure(config, paths)
-            make = functools.partial(_runner, layers, paths.run.name, args.step, cfg.CONFIG_DIR)
-            with manifest.record(paths, step.step, argv or sys.argv[1:]) as entry:
-                code = _step(args, stages, step, make, entry)
-                entry["outcome"] = {0: "done", 1: "tasks failed"}.get(code, "refused")
-            return code
+            return _step(args, stages, stages.load(config, paths, paths.step(args.step)))
+        if args.command == "run":
+            return _run(args, config, paths, layers, args.step, argv)
+        if args.command == "stage":
+            # each step as `run` runs it whole; the first that does not finish stops the stage
+            made = wanted(steps)
+            whole = argparse.Namespace(
+                command="run", template=False, shard=(0, 1), overwrite=False, workers=args.workers
+            )
+            for step in steps:
+                if step.stage == args.stage and step.name in made:
+                    code = _run(whole, config, paths, layers, step.name, argv)
+                    if code:
+                        return code
+            return 0
     except cfg.ConfigError as e:
         print(f"pyciam-hpc: {e}", file=sys.stderr)
         return 2
@@ -126,6 +136,19 @@ def main(argv=None):
         for name, path in step.writes.items():
             print(f"  {'exists' if step.existing else 'writes'} {name}: {path}")
     return 0
+
+
+def _run(args, config, paths, layers, name, argv):
+    """Run a step, or its part, and leave the record of it."""
+    from pyciam_hpc import manifest, stages
+
+    step = stages.load(config, paths, paths.step(name))
+    manifest.ensure(config, paths)
+    make = functools.partial(_runner, layers, paths.run.name, name, cfg.CONFIG_DIR)
+    with manifest.record(paths, step.step, argv or sys.argv[1:]) as entry:
+        code = _step(args, stages, step, make, entry)
+        entry["outcome"] = {0: "done", 1: "tasks failed"}.get(code, "refused")
+    return code
 
 
 def _layer_argv(args, config, paths):

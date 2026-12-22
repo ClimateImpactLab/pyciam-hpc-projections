@@ -7,11 +7,13 @@ from pyciam_hpc import registry
 from pyciam_hpc.config import ConfigError
 from pyciam_hpc.stages import StoreStep, in_turn
 
-ENGINES = ("inequality", "regional-scc")
+PROJECTS = ("inequality", "regional-scc")
 
-# The inequality engine's collapse reads the exposure cross-section, observed in 2014,
-# under these names; the other engine finds it under any year.
+# The stores of inequality name the exposure cross-section, observed in 2014, after 2019.
 RENAMES = {"inequality": {"K_2014": "K_2019", "pop_2014": "pop_2019"}}
+# Projects whose refA values deaths with pyCIAM's own vsl, a multiple of income: their
+# segment store holds none.
+OWN_VSL = ("inequality",)
 RHO_YEARS = slice(2000, 2014)
 SEG_CHUNK = 100
 
@@ -59,13 +61,13 @@ def global_rho(ds, weights, population=None):
 
 
 class IRStore(StoreStep):
-    """The input store as the engine reads it and, for global income, with one rho for all."""
+    """The input store as the stages read it and, for global income, with one rho for all."""
 
     def dataset(self):
         income, weights = registry.income_of(self.step.key)
         source = self.step.reads["sliiders_ir"]
         ds = xr.open_zarr(str(source), chunks=None)
-        names = RENAMES.get(self.config.engine, {})
+        names = RENAMES.get(self.config.stages, {})
         ds = ds.rename({old: new for old, new in names.items() if old in ds.data_vars})
         # without one, pyCIAM would compute a vsl of its own from ypcc
         if self.config.vsl.source == "store" and "vsl" not in ds.data_vars:
@@ -93,4 +95,6 @@ class SegStore(StoreStep):
             # pyCIAM's default, {}, is refused for local paths
             storage_options=None,
         )
+        if self.config.stages in OWN_VSL and "vsl" in seg.data_vars:
+            seg = seg.drop_vars("vsl")
         return seg.chunk({"seg": SEG_CHUNK})

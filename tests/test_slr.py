@@ -165,13 +165,20 @@ def test_nulls_are_refused_only_where_they_are_kept(sampled, capsys):
     assert "nulls in the sample store" in capsys.readouterr().err
 
 
-def test_a_step_runs_with_the_engines_of_its_stage_only(run, regional):
+def test_a_step_runs_for_the_projects_of_its_stage_only(run, regional):
     paths, other = run(), regional()
-    with pytest.raises(cfg.ConfigError, match="do not produce it with the inequality engine"):
+    with pytest.raises(cfg.ConfigError, match="the stages of inequality do not produce it"):
         stages.load(paths.config, paths, other.step("slr"))
     calc = paths.step(f"calc:{paths.config.scenarios[0].id}")
-    with pytest.raises(cfg.ConfigError, match="do not produce it with the regional-scc engine"):
+    with pytest.raises(cfg.ConfigError, match="the stages of regional-scc do not produce it"):
         stages.load(other.config, other, calc)
+    # another engine of the project is offered the same stages: this one stops at the
+    # store of samples, which is not there
+    fixed = regional(overrides=["engine=pyciam-dike-km2"])
+    with pytest.raises(cfg.ConfigError, match="slr reads samples, which does not exist"):
+        stages.load(fixed.config, fixed, fixed.step("slr"))
+    with pytest.raises(cfg.ConfigError, match="the stages of regional-scc do not produce it"):
+        stages.load(fixed.config, fixed, calc)
 
 
 SITES = [("10_5", 10, 5), ("11_5", 11, 5), ("12_-3", 12, -3)]

@@ -35,6 +35,8 @@ dev = ["pytest", "ruff"]
 inequality = ["python-ciam"]
 # pyCIAM 1.5.0 imports requests without declaring it
 regional-scc = ["python-ciam", "requests==2.34.2"]
+# pyCIAM 1.5.0 with the land under a dike in km2
+pyciam-dike-km2 = ["python-ciam", "requests==2.34.2"]
 
 [build-system]
 requires = ["uv_build>=0.13.9,<0.14"]
@@ -42,9 +44,11 @@ build-backend = "uv_build"
 
 [tool.uv]
 required-version = ">=0.13.9"
-default-groups = ["dev", "inequality"]
+default-groups = ["dev", "pyciam-dike-km2"]
 # one pyCIAM per environment
-conflicts = [[{ group = "inequality" }, { group = "regional-scc" }]]
+conflicts = [
+    [{ group = "inequality" }, { group = "regional-scc" }, { group = "pyciam-dike-km2" }],
+]
 # pyCIAM 1.5.0 declares parameterize_jobs and xarray's accel and parallel extras, and
 # imports none of what they bring. With numbagg or opt_einsum installed, xarray would
 # add and contract in another order.
@@ -110,6 +114,7 @@ build-constraint-dependencies = [
 python-ciam = [
     { git = "ssh://git@gitlab.com/ClimateImpactLab/coastal/projects/pyciam.git", rev = "93e74359992ad661a0ec2cea23b72292e7a5c0bc", group = "inequality" },
     { git = "https://github.com/ClimateImpactLab/pyCIAM", rev = "057a3d4b986ab3643848f5eb969362c66c2074c5", group = "regional-scc" },
+    { git = "https://github.com/ClimateImpactLab/pyCIAM", rev = "9205becdacf1607df2b497c9f3bbeb81ae6851bd", group = "pyciam-dike-km2" },
 ]
 
 # Its declared dependencies are never imported; the module pyCIAM uses needs

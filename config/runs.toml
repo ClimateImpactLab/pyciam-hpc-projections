@@ -1,0 +1,54 @@
+# The runs the workflow makes, each in the run folder of its name:
+#   just snakemake --workflow-profile workflow/profiles/rcc
+site = "rcc"
+
+# What a run of a project takes unless it gives it.
+[defaults.regional-scc]
+scenarios = ["optimal", "fixedadapt", "globaladapt"]
+partition = "amd"
+# the SLR store of the stratified subset, which holds the sites of small
+existing = { slr = "{work}/regional-scc/slr-m1/stores/slr/climate-local.zarr" }
+
+# Any other key of the config.
+[defaults.regional-scc.set]
+# the years the bins read
+"trajectories.keep" = "bins"
+# the run folders on the scratch of Midway2, with their outputs
+"site.roots.work" = "/scratch/midway2/{user}/pyciam-hpc"
+"site.roots.outputs" = "{work}/outputs"
+
+# The job of each stage: cores, each running a task at a time, memory a core, minutes.
+[defaults.regional-scc.jobs]
+inputs = { cpus = 1, mem = "8G", minutes = 60 }
+refa = { cpus = 2, mem = "4G", minutes = 30 }
+calc = { cpus = 40, mem = "5G", minutes = 180 }
+aggregate = { cpus = 8, mem = "4G", minutes = 30 }
+percapita = { cpus = 2, mem = "4G", minutes = 30 }
+
+[[run]]
+name = "small-pyciam-1.5.0-store"
+project = "regional-scc"
+subset = "small"
+engine = "regional-scc"
+land_2000 = "store"
+
+[[run]]
+name = "small-dike-km2-store"
+project = "regional-scc"
+subset = "small"
+engine = "pyciam-dike-km2"
+land_2000 = "store"
+
+[[run]]
+name = "small-dike-km2-income-population"
+project = "regional-scc"
+subset = "small"
+engine = "pyciam-dike-km2"
+land_2000 = "income-population"
+
+[[run]]
+name = "small-dike-km2-income-without-pwt"
+project = "regional-scc"
+subset = "small"
+engine = "pyciam-dike-km2"
+land_2000 = "income-without-pwt"

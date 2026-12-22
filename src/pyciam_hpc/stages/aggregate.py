@@ -10,7 +10,7 @@ import xarray as xr
 from pyciam_hpc import deflator, stages, zarrio
 from pyciam_hpc.tasks import TaskGrid
 
-ENGINES = ("inequality",)
+PROJECTS = ("inequality",)
 
 REGION_CHUNK = 2
 

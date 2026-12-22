@@ -9,7 +9,9 @@ from pyciam_hpc import probe, stages, zarrio
 from pyciam_hpc.config import ConfigError
 from pyciam_hpc.tasks import TaskGrid
 
-ENGINES = ("inequality",)
+PROJECTS = ("inequality",)
+
+NO_ADAPTATION = "noAdaptation"
 
 
 def segment_of(region):
@@ -77,7 +79,7 @@ class Calc(stages.TaskStep):
                 "optimal_case": (tuple(d for d in npv if d != "case"), "uint8"),
             },
         )
-        return {self.store: add_attrs_to_result(ds)}
+        return {self.store: add_attrs_to_result(ds, self.seg_var, self.mc_dim)}
 
     def grid(self):
         sizes = {self.seg_var: len(self.regions), self.mc_dim: len(self.samples)}
@@ -105,34 +107,46 @@ class Calc(stages.TaskStep):
 
     def run(self, task):
         from pyCIAM.constants import CASES
-        from pyCIAM.run import calc_all_cases
+        from pyCIAM.io import load_ciam_inputs
+        from pyCIAM.run import calc_costs
 
         regions = self.regions[task.region[self.seg_var]]
         samples = self.samples[task.region[self.mc_dim]]
         self._check_refa(regions, samples)
-        # without an output path pyCIAM returns every model year, and nothing but the
-        # output years reaches the store
-        out = calc_all_cases(
-            (regions, samples),
-            params=self.params,
-            econ_input_path=str(self.step.reads["ir"]),
-            slr_input_paths=[str(self.step.reads["slr"])],
+        no_change, *scenarios = stages.scenarios(self.config, self.step.reads["slr"])
+        inputs, sea, surge = load_ciam_inputs(
+            str(self.step.reads["ir"]),
+            [str(self.step.reads["slr"])],
+            self.params,
+            selectors={self.seg_var: list(regions)},
             slr_names=[self.config.slr.name],
-            output_path=None,
-            refA_path=str(self.step.reads["refa"]),
-            surge_input_path=str(self.step.reads["surge_lookup"]),
             seg_var=self.seg_var,
+            surge_lookup_store=str(self.step.reads["surge_lookup"]),
             mc_dim=self.mc_dim,
-            diaz_inputs=False,
-            check=False,
+            scen_mc_filter=stages.pairs([*sorted(scenarios), no_change], samples, self.mc_dim),
+            quantiles=None,
             # pyCIAM's default, {}, is refused for local paths
             storage_options=None,
         )
+        # each region starts from the refA of its segment
+        refa = xr.open_zarr(str(self.step.reads["refa"]), chunks=None).refA
+        refa = refa.sel(seg=[segment_of(r) for r in regions]).drop_vars("case", errors="ignore")
+        refa["seg"] = regions
+        # one elevation slice at a time: all at once moves the last digits of NPV
+        costs = calc_costs(
+            inputs,
+            stages.by_sample(sea, self.mc_dim),
+            surge_lookup=surge,
+            elev_chunksize=1,
+            min_R_noadapt=refa,
+        ).rename(seg=self.seg_var)
+        npv = (costs.sum("costtype") * inputs.dfact).sel(year=slice(inputs.npv_start, None))
         solve = list(CASES[:-1])
+        # pyCIAM computes every model year, and nothing but the output years reaches the store
         block = xr.Dataset(
             {
-                "costs": out.costs.sel(year=list(self.config.output.years), case=solve),
-                "npv": out.npv.sel(case=solve),
+                "costs": costs.sel(year=list(self.config.output.years), case=solve),
+                "npv": npv.sum("year").sel(case=solve),
             }
         )
         zarrio.write_region(block, self.store)

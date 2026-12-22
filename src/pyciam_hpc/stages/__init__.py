@@ -190,16 +190,6 @@ def _pool(make, tasks, workers):
                 yield futures[future], f"failed: {type(e).__name__}: {str(e)[:300]}", 0.0, 0, None
 
 
-def with_another(values, others, what):
-    """values, with one more of the others when there is only one."""
-    if len(values) != 1:
-        return values
-    rest = [v for v in others if v != values[0]]
-    if not rest:
-        raise StepError(f"pyCIAM does not run one {what} alone, and the store has no other")
-    return np.array([values[0], rest[0]])
-
-
 def in_turn(values, axis):
     """The sum along an axis, each value added to the sum of those before it. A float32 sum
     depends on the order of its terms, and this order is the same with any library or CPU."""
@@ -232,6 +222,23 @@ def scenarios(config, slr):
     """The scenarios pyCIAM computes: no climate change, then the SLR store's."""
     store = xr.open_zarr(str(slr), chunks=None)
     return [f"ncc_{config.slr.name}", *zarrio.strings(store.scenario.values)]
+
+
+def pairs(scenarios, samples, mc_dim):
+    """Each scenario with each sample: the trajectories pyCIAM loads, as its filter
+    takes them."""
+    return pd.MultiIndex.from_product(
+        [list(scenarios), sorted(samples)], names=["scenario", mc_dim]
+    )
+
+
+def by_sample(sea, mc_dim):
+    """pyCIAM's sea level, which holds one trajectory for each pair of scenario and
+    sample, by scenario and by sample."""
+    paired = sea.reset_index("scen_mc", drop=True).set_index(scen_mc=["scenario", mc_dim])
+    wide = paired.unstack("scen_mc")
+    # the samples come as objects when no scenario with climate change is loaded
+    return wide.assign_coords({mc_dim: np.asarray(wide[mc_dim].values.tolist())})
 
 
 def load(config, paths, step):
@@ -267,16 +274,16 @@ def load(config, paths, step):
     }
     if step.existing:
         raise ConfigError(f"{step.name} is an existing result and does not run")
-    # each stage module names the engines whose pyCIAM it calls
+    # each stage module names the projects whose stages it holds
     runners = [
         runner
         for runner in kinds.get(step.kind, ())
-        if config.engine in sys.modules[runner.__module__].ENGINES
+        if config.stages in sys.modules[runner.__module__].PROJECTS
     ]
     runner = runners[0] if runners else None
     if runner is None:
         raise ConfigError(
-            f"{step.name}: the stages do not produce it with the {config.engine} engine; "
+            f"{step.name}: the stages of {config.stages} do not produce it; "
             "give it under [existing]"
         )
     for name, path in step.reads.items():

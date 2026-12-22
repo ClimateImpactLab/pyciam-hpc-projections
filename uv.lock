@@ -11,6 +11,7 @@ supported-markers = [
 ]
 conflicts = [[
     { package = "pyciam-hpc", group = "inequality" },
+    { package = "pyciam-hpc", group = "pyciam-dike-km2" },
     { package = "pyciam-hpc", group = "regional-scc" },
 ]]
 
@@ -516,7 +517,7 @@ wheels = [
 name = "pyciam-hpc"
 version = "0.3.0.dev0"
 source = { editable = "." }
-default-groups = ["dev", "inequality"]
+default-groups = ["dev", "pyciam-dike-km2"]
 dependencies = [
     { name = "bottleneck" },
     { name = "cloudpathlib" },
@@ -544,6 +545,10 @@ dev = [
 ]
 inequality = [
     { name = "python-ciam", version = "0.1.dev63+g93e743599", source = { git = "ssh://git@gitlab.com/ClimateImpactLab/coastal/projects/pyciam.git?rev=93e74359992ad661a0ec2cea23b72292e7a5c0bc#93e74359992ad661a0ec2cea23b72292e7a5c0bc" } },
+]
+pyciam-dike-km2 = [
+    { name = "python-ciam", version = "1.5.1.dev1+g9205becda", source = { git = "https://github.com/ClimateImpactLab/pyCIAM?rev=9205becdacf1607df2b497c9f3bbeb81ae6851bd#9205becdacf1607df2b497c9f3bbeb81ae6851bd" } },
+    { name = "requests" },
 ]
 regional-scc = [
     { name = "python-ciam", version = "1.5.0", source = { git = "https://github.com/ClimateImpactLab/pyCIAM?rev=057a3d4b986ab3643848f5eb969362c66c2074c5#057a3d4b986ab3643848f5eb969362c66c2074c5" } },
@@ -577,6 +582,10 @@ dev = [
     { name = "ruff" },
 ]
 inequality = [{ name = "python-ciam", git = "ssh://git@gitlab.com/ClimateImpactLab/coastal/projects/pyciam.git?rev=93e74359992ad661a0ec2cea23b72292e7a5c0bc" }]
+pyciam-dike-km2 = [
+    { name = "python-ciam", git = "https://github.com/ClimateImpactLab/pyCIAM?rev=9205becdacf1607df2b497c9f3bbeb81ae6851bd" },
+    { name = "requests", specifier = "==2.34.2" },
+]
 regional-scc = [
     { name = "python-ciam", git = "https://github.com/ClimateImpactLab/pyCIAM?rev=057a3d4b986ab3643848f5eb969362c66c2074c5" },
     { name = "requests", specifier = "==2.34.2" },
@@ -630,7 +639,26 @@ dependencies = [
     { name = "pint-xarray" },
     { name = "rhg-compute-tools" },
     { name = "scikit-learn" },
-    { name = "xarray", extra = ["accel", "parallel"], marker = "extra == 'group-10-pyciam-hpc-regional-scc'" },
+    { name = "xarray", extra = ["accel", "parallel"], marker = "extra == 'group-10-pyciam-hpc-regional-scc' or (extra == 'group-10-pyciam-hpc-inequality' and extra == 'group-10-pyciam-hpc-pyciam-dike-km2')" },
+    { name = "zarr" },
+]
+
+[[package]]
+name = "python-ciam"
+version = "1.5.1.dev1+g9205becda"
+source = { git = "https://github.com/ClimateImpactLab/pyCIAM?rev=9205becdacf1607df2b497c9f3bbeb81ae6851bd#9205becdacf1607df2b497c9f3bbeb81ae6851bd" }
+resolution-markers = [
+    "platform_machine == 'x86_64' and sys_platform == 'linux'",
+    "platform_machine == 'arm64' and sys_platform == 'darwin'",
+]
+dependencies = [
+    { name = "cloudpathlib" },
+    { name = "gitpython" },
+    { name = "numpy" },
+    { name = "pint-xarray" },
+    { name = "rhg-compute-tools" },
+    { name = "scikit-learn" },
+    { name = "xarray", extra = ["accel", "parallel"], marker = "extra == 'group-10-pyciam-hpc-pyciam-dike-km2' or (extra == 'group-10-pyciam-hpc-inequality' and extra == 'group-10-pyciam-hpc-regional-scc')" },
     { name = "zarr" },
 ]
 
@@ -828,7 +856,7 @@ accel = [
     { name = "scipy" },
 ]
 parallel = [
-    { name = "dask", extra = ["complete"], marker = "extra == 'group-10-pyciam-hpc-regional-scc'" },
+    { name = "dask", extra = ["complete"], marker = "extra == 'group-10-pyciam-hpc-pyciam-dike-km2' or extra == 'group-10-pyciam-hpc-regional-scc'" },
 ]
 
 [[package]]

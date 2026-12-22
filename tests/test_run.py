@@ -57,6 +57,56 @@ def test_run_and_probe_a_chain_of_steps(run, model, capsys):
     capsys.readouterr()
 
 
+def stage(run, number, *extra):
+    argv = ["stage", "--site", "test", "--project", "inequality", "--scenarios", "fulladapt"]
+    for override in OVERRIDES:
+        argv += ["--set", override]
+    return cli.main([*argv, "--run-id", "r1", str(number), *extra])
+
+
+def test_a_stage_runs_its_unfinished_steps_in_order(run, model, capsys):
+    scenario = "income-local.climate-local"
+    # its SLR stores are existing results: stage 1 has nothing to run
+    assert stage(run, 1) == 0 and not run().records.exists()
+    # a stage whose inputs are not there
+    assert stage(run, 3) == 2
+    assert "reads seg, which does not exist" in capsys.readouterr().err
+    assert stage(run, 2) == 0
+    assert step(run, "probe", "sliiders-seg:income-local") == 0
+    for number in (3, 4, 5):
+        assert stage(run, number) == 0
+    assert step(run, "probe", f"optimize:{scenario}") == 0
+    assert stage(run, 6, "--workers", "2") == 0
+    assert step(run, "probe", f"aggregate:{scenario}") == 0
+    # each step left a record, with the stage's command
+    records = [json.loads(p.read_text()) for p in sorted(run().records.rglob("*.json"))]
+    assert sorted(entry["step"].partition(":")[0] for entry in records) == [
+        "aggregate", "calc", "optimize", "refa", "sliiders", "sliiders-seg",
+    ]  # fmt: skip
+    assert all(entry["command"][0] == "stage" and entry["outcome"] == "done" for entry in records)
+    (last,) = (entry for entry in records if entry["step"].startswith("aggregate"))
+    assert last["workers"] == 2 and last["command"][-3:] == ["6", "--workers", "2"]
+    capsys.readouterr()
+    # again: nothing is left of it
+    assert stage(run, 4) == 0
+    assert "0 unfinished tasks" in capsys.readouterr().out
+
+
+def test_a_stage_stops_at_the_step_that_does_not_finish(run, model, monkeypatch, capsys):
+    from pyciam_hpc import stages
+
+    assert stage(run, 2) == 0 and stage(run, 3) == 0
+
+    def fail(*args, **kwargs):
+        raise stages.StepError("calc: 1 of 4 tasks failed")
+
+    monkeypatch.setattr(stages, "run_tasks", fail)
+    assert stage(run, 4) == 1
+    assert "1 of 4 tasks failed" in capsys.readouterr().err
+    (record,) = (run().records / "calc").rglob("*.json")
+    assert json.loads(record.read_text())["outcome"] == "tasks failed"
+
+
 def test_tasks_run_at_once_when_the_package_runs_as_a_module(run, model, tmp_path, capsys):
     scenario = "income-local.climate-local"
     for name in ("sliiders", "sliiders-seg", "refa", f"calc:{scenario}", f"optimize:{scenario}"):

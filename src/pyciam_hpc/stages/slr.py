@@ -19,7 +19,7 @@ from pyciam_hpc import probe, stages, zarrio
 from pyciam_hpc.config import ConfigError
 from pyciam_hpc.tasks import TaskGrid
 
-ENGINES = ("regional-scc",)
+PROJECTS = ("regional-scc",)
 
 RAW = "sea_level_change"
 # the variable pyCIAM reads, in the raw store's units

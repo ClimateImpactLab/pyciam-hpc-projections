@@ -183,14 +183,74 @@ def test_a_fall_of_income_reaches_land_values_over_the_years_after():
     )
 
 
-def panel(rng):
-    """Income and population for 2005 to 2015 by region; CAN.2 has no income, MEX.2 none
-    of the first kind before 2012, and FRA is no country of the store."""
+def other_levels(seed=3):
+    """The store's income and population from its first year, each times a number by
+    country, SSP and model, so their growth is the store's."""
+    old, ypcc, pop_scale, ypc = made_up()
+    rng = np.random.default_rng(seed)
+    richer, fuller = rng.uniform(0.5, 2, SHAPE), rng.uniform(0.5, 2, SHAPE)
+    series = (ypcc * richer[..., None], pop_scale * fuller[..., None], ypc[..., :-1])
+    return old, series, richer, fuller
+
+
+def test_the_land_of_2000_is_the_stores_unless_another_is_asked():
+    old, series, _, _ = other_levels()
+    numbers, years = se.countries(COUNTRIES), np.arange(2000, 2016)
+    base = se.rebuild(old, years, *series, numbers, VSL)
+    # what the rule gives from the store's land of 2000, bit for bit
+    grown = se.appreciation(old, series[0][..., :-1], series[1][..., :-1], 1)
+    for name in ("interior", "wetlandservice"):
+        kept = values(old, name)
+        np.testing.assert_array_equal(values(base, name)[..., 0], kept[..., 0])
+        np.testing.assert_array_equal(values(base, name)[..., 1:], (kept[..., :1] * grown)[..., 1:])
+    asked = se.rebuild(old, years, *series, numbers, VSL, "store")
+    for name in BUILT:
+        np.testing.assert_array_equal(values(asked, name), values(base, name), err_msg=name)
+
+
+def test_the_land_of_2000_follows_the_change_of_income_and_population():
+    old, series, richer, fuller = other_levels()
+    numbers, years = se.countries(COUNTRIES), np.arange(2000, 2016)
+    base = se.rebuild(old, years, *series, numbers, VSL)
+    both = se.rebuild(old, years, *series, numbers, VSL, "income-population")
+    scale = richer ** (0.565 / (1 - 0.402)) * fuller ** (0.313 / (1 - 0.402))
+    for name in ("interior", "wetlandservice"):
+        # in 2000 and, the growth being the same, in every year after
+        ratio = values(both, name) / values(base, name)
+        np.testing.assert_allclose(ratio, np.broadcast_to(scale[..., None], ratio.shape), 1e-14)
+    for name in set(BUILT) - {"interior", "wetlandservice"}:
+        np.testing.assert_array_equal(values(both, name), values(base, name), err_msg=name)
+
+    # MEX alone is not in the Penn World Table: its land follows its income
+    numbers = {**numbers, "pwt": np.array([1, 0, 1])}
+    some = se.rebuild(old, years, *series, numbers, VSL, "income-without-pwt")
+    for name in ("interior", "wetlandservice"):
+        ratio = values(some, name) / values(base, name)
+        np.testing.assert_array_equal(values(some, name)[[0, 2]], values(base, name)[[0, 2]])
+        scale = richer[1] ** (0.565 / (1 - 0.402))
+        np.testing.assert_allclose(
+            ratio[1], np.broadcast_to(scale[..., None], ratio[1].shape), 1e-14
+        )
+
+
+def test_the_land_of_2000_is_the_stores_where_the_panel_starts_later():
+    old, ypcc, pop_scale, ypc = made_up()
+    numbers, years = se.countries(COUNTRIES), np.arange(2005, 2016)
+    series = (ypcc[..., 5:] * 2, pop_scale[..., 5:] * 2, ypc[..., 5:-1])
+    base = se.rebuild(old, years, *series, numbers, VSL)
+    # the rule starts from 2004, whose income and population are the store's
+    both = se.rebuild(old, years, *series, numbers, VSL, "income-population")
+    np.testing.assert_array_equal(values(both, "interior"), values(base, "interior"))
+
+
+def panel(rng, first=2005):
+    """Income and population from `first` to 2015 by region; CAN.2 has no income, MEX.2
+    none of the first kind before 2012, and FRA is no country of the store."""
     regions = [*HIERIDS.values(), "CAN.3", "FRA.1"]
-    shape = (3, len(regions), len(MODELS), 11)
+    shape = (3, len(regions), len(MODELS), 2016 - first)
     raw = rng.uniform(5e3, 5e4, shape).astype("float32")
     smooth = rng.uniform(5e3, 5e4, shape).astype("float32")
-    raw[:, regions.index("MEX.2"), :, :7] = np.nan
+    raw[:, regions.index("MEX.2"), :, : 2012 - first] = np.nan
     raw[:, regions.index("CAN.2")] = np.nan
     smooth[:, regions.index("CAN.2")] = 0
     return xr.Dataset(
@@ -203,7 +263,7 @@ def panel(rng):
             "ssp": ["SSP1", "SSP2", "SSP3"],
             "region": np.array(regions, dtype=object),
             "model": np.array(MODELS, dtype=object),
-            "year": np.arange(2005, 2016),
+            "year": np.arange(first, 2016),
         },
     )
 
@@ -369,6 +429,7 @@ def test_a_panel_that_cannot_give_the_store_is_refused(built):
         ('fill = "none"\nincome = []', "socioeconomics.income names no variable"),
         ('fill = "none"\nvsl_over_income = 0', "vsl_over_income must be positive"),
         ('fill = "none"\ndollar_year = 1900', "socioeconomics.dollar_year: gdpdef.csv has no 1900"),
+        ('land_2000 = "fund"', "land_2000 = 'fund' is not one of store, income-population"),
     ],
 )
 def test_the_panel_settings_are_checked(regional, text, message):
@@ -391,6 +452,38 @@ def test_the_source_is_the_store_or_the_panel(regional):
         regional(source="both")
 
 
+def test_the_land_of_2000_is_a_setting_of_the_panel(built, regional):
+    scaled = ['socioeconomics.land_2000="income-population"']
+    with pytest.raises(cfg.ConfigError, match="scales land values by a panel's income"):
+        regional(overrides=scaled)
+    paths, other = built(), built(overrides=scaled)
+    assert paths.config.socioeconomics.land_2000 == "store"
+    assert other.config.hash != paths.config.hash
+    # a panel that starts with the store, in 2000
+    shutil.rmtree(paths.input("panel"))
+    panel(np.random.default_rng(1), 2000).to_zarr(paths.input("panel"), zarr_format=2)
+    base, new = step(paths).dataset(), step(other).dataset()
+    assert "land_2000" not in json.loads(base.attrs["socioeconomics"])
+    assert json.loads(new.attrs["socioeconomics"])["land_2000"] == "income-population"
+    old = xr.open_zarr(paths.input("sliiders_ir"), chunks=None)
+    ratio = values(new, "interior") / values(base, "interior")
+    income = values(new, "ypcc")[..., 0] / values(old, "ypcc")[..., 0]
+    people = values(new, "pop_scale")[..., 0] / values(old, "pop_scale")[..., 0]
+    scale = income ** (0.565 / (1 - 0.402)) * people ** (0.313 / (1 - 0.402))
+    np.testing.assert_allclose(ratio, np.broadcast_to(scale[..., None], ratio.shape), 1e-13)
+    assert not np.allclose(scale, 1)
+    np.testing.assert_array_equal(values(new, "K_scale"), values(base, "K_scale"))
+
+
+def test_the_default_land_of_2000_leaves_the_hash_alone():
+    base = cfg.resolve("rcc", "regional-scc")
+    assert base.socioeconomics.land_2000 == "store" and base.hash[:12] == "aeaa49506598"
+    other = cfg.resolve(
+        "rcc", "regional-scc", overrides=['socioeconomics.land_2000="income-without-pwt"']
+    )
+    assert other.hash != base.hash
+
+
 def test_years_read_as_spans():
     assert se.spans([2004, 2000, 2001, 2002, 2010]) == "2000-2002, 2004, 2010"
 
@@ -403,7 +496,11 @@ def test_every_country_of_the_table_has_its_numbers():
         "investment_2010",
         "mpk_per_gdp",
         "capital_per_gdp",
+        "pwt",
     }
     assert table["population_2014"].tolist() == [318673411.0, 1399453965.0]
+    assert se.countries(["USA", "CUB", "PRK"])["pwt"].tolist() == [1, 0, 0]
+    names = xr.DataArray(pd.read_csv(se.COUNTRIES, comment="#").country)
+    assert int((se.countries(names.values.tolist())["pwt"] == 0).sum()) == 49
     with pytest.raises(cfg.ConfigError, match="sliiders-countries has no XXX"):
         se.countries(["USA", "XXX"])

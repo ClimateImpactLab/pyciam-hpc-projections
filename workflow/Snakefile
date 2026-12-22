@@ -1,0 +1,85 @@
+"""The runs of a runs file, a stage at a time: a rule for each stage, a job for each stage
+of each run. A job runs the stage's unfinished steps through the CLI and leaves a file
+that says the stage is finished. When a run's last stage is, `record` writes its okasa
+plan and its record into the run folder.
+
+    snakemake --snakefile workflow/Snakefile --workflow-profile workflow/profiles/rcc
+
+--config runs=PATH reads another file than config/runs.toml, and only=NAME,NAME makes
+some of its runs.
+"""
+
+import sys
+from pathlib import Path
+
+REPO = Path(workflow.basedir).parent
+sys.path.insert(0, str(REPO / "src"))
+
+from pyciam_hpc import runs as runs_file  # noqa: E402
+from pyciam_hpc.paths import STAGES  # noqa: E402
+
+RUNS = runs_file.load(config.get("runs", runs_file.RUNS))
+if "only" in config:
+    RUNS = {name: RUNS[name] for name in str(config["only"]).split(",")}
+for line in runs_file.listing(RUNS):
+    print(line, file=sys.stderr)
+
+# one site, so one work root: a run folder is <work>/<project>/<run>
+WORK = next(iter(RUNS.values())).paths.roots["work"]
+FOLDER = f"{WORK}/{{project}}/{{run}}"
+
+
+wildcard_constraints:
+    project="[^/]+",
+    run="[^/]+",
+
+
+rule all:
+    input:
+        [run.paths.run / "okasa" / "record.txt" for run in RUNS.values()],
+
+
+# where Snakemake runs: it reads the run folder and needs okasa
+rule record:
+    input:
+        lambda wildcards: RUNS[wildcards.run].marker(max(RUNS[wildcards.run].steps)),
+    output:
+        f"{FOLDER}/okasa/record.txt",
+        f"{FOLDER}/okasa/plan.json",
+        f"{FOLDER}/okasa/runs.json",
+    localrule: True
+    params:
+        python=sys.executable,
+        tool=REPO / "workflow" / "record.py",
+        folder=lambda wildcards: RUNS[wildcards.run].paths.run,
+        spec=lambda wildcards: REPO / "workflow" / "specs" / f"{wildcards.project}.yaml",
+    shell:
+        "{params.python} {params.tool} {params.folder} {params.spec}"
+
+
+for number, stage in STAGES.items():
+
+    rule:
+        name:
+            stage
+        input:
+            lambda wildcards, number=number: RUNS[wildcards.run].before(number),
+        output:
+            touch(f"{FOLDER}/snakemake/{number}-{stage}.done"),
+        log:
+            f"{FOLDER}/logs/snakemake/{number}-{stage}.log",
+        benchmark:
+            f"{FOLDER}/snakemake/{number}-{stage}.benchmark.tsv"
+        threads: lambda wildcards, number=number: RUNS[wildcards.run].job(number).cpus
+        resources:
+            mem_mb=lambda wildcards, number=number: RUNS[wildcards.run].job(number).mem_mb,
+            runtime=lambda wildcards, number=number: RUNS[wildcards.run].job(number).minutes,
+            slurm_account=lambda wildcards: RUNS[wildcards.run].slurm.get("slurm_account", ""),
+            slurm_partition=lambda wildcards: RUNS[wildcards.run].slurm.get("slurm_partition", ""),
+            qos=lambda wildcards: RUNS[wildcards.run].slurm.get("qos", ""),
+        params:
+            commands=lambda wildcards, threads, number=number: RUNS[wildcards.run].shell(
+                number, threads
+            ),
+        shell:
+            "( {params.commands} ) > {log} 2>&1"

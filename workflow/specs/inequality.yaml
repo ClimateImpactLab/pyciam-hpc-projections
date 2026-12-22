@@ -1,0 +1,264 @@
+# The inequality project, stage by stage. Sizes are those of the full run.
+# Paths are below the site's roots: inputs, references and outputs under the project
+# root, stores under the run folder on scratch.
+schema_version: "0.6"
+kind: flow
+id: inequality
+title: inequality
+subtitle: Coastal costs by impact region for the inequality paper. Sizes of the full run.
+dimensions:
+  site_id: {size: 50092, role: spatial, label: SLR site}
+  sample: {size: 1000, role: ensemble}
+  scenario: {size: 6, role: scenario, label: temperature limit and no climate change}
+  seg_ir: {size: 19714, role: spatial, label: segment by impact region}
+  seg: {size: 9096, role: spatial, label: coastal segment}
+  country: {size: 204, role: spatial}
+  elev: {size: 200, role: physical, label: elevation bin, units: m}
+  ssp: {size: 3, role: scenario}
+  iam: {size: 2, role: scenario, label: GDP model}
+  year: {size: 2, role: time, label: output year}
+  case: {size: 11, role: category, label: ten cases and the least cost}
+  costtype: {size: 6, role: category, label: cost type}
+  impact_region: {size: 7430, role: target}
+  gadmid: {role: target, label: region by gadmid}
+nodes:
+  # ---- 1 Sea level
+  - id: slr_local
+    label: local sea level
+    group: "1.0"
+    group_title: Sea level
+    dims: [scenario, year, sample, site_id]
+    sizes: {scenario: 5, year: 9}
+    units: m
+    dtype: float64
+    format: zarr
+    variables: [lsl_msl05, lsl_ncc_msl05, gsl_msl05]
+    storage: {tier: project, path: references/inequality/legacy-2026-10/slr/ar6-tlim-1000samples.zarr}
+  - id: slr_global
+    label: sea level of the global mean
+    group: "1.0"
+    dims: [scenario, year, sample, site_id]
+    sizes: {scenario: 5, year: 9}
+    units: m
+    dtype: float64
+    format: zarr
+    variables: [lsl_msl05, lsl_ncc_msl05]
+    storage: {tier: project, path: references/inequality/legacy-2026-10/slr/ar6-tlim-1000samples-globalclimate.zarr}
+
+  # ---- 2 Inputs
+  - id: base_store
+    label: base input store
+    group: "2.0"
+    group_title: Inputs
+    dims: [seg_ir, elev, country, ssp, iam, year]
+    sizes: {year: 100}
+    format: zarr
+    variables: &ir_variables
+      ypcc: {units: 2019 USD PPP, label: income per person by country}
+      pop_scale: {label: population over that of 2014}
+      K_scale: {label: capital over that of 2014}
+      rho: {label: resilience factor}
+      interior: {units: 2019 USD PPP per km2, label: land value}
+      ypc: {units: 2019 USD PPP per person, label: income per person by region}
+      vsl: {units: 2019 USD PPP per person, label: value of a statistical life}
+      pop_2019: {units: people, label: people by elevation}
+      K_2019: {units: 2019 USD PPP, label: capital by elevation}
+      landarea: {units: km2, label: land by elevation}
+      length: {units: km, label: coast length}
+    storage: {tier: project, path: inputs/legacy/sliiders-ir.zarr}
+  - id: sliiders
+    kind: op
+    label: sliiders
+    group: "2.0"
+    inputs: [base_store]
+    op: set rho
+    transform: {unknown: true, note: one store for each income. Global income has one rho}
+    exec:
+      engine: slurm
+      job: sliiders
+      resources: {mem: 2G}
+      container: &inequality {runtime: apptainer, image: pyciam-hpc-0.1.0.dev0+ge92c6ea-inequality.sif}
+      command: pyciam-hpc run --project inequality sliiders:<income>
+  - id: ir_store
+    label: input store by income
+    group: "2.0"
+    dims: [seg_ir, elev, country, ssp, iam, year]
+    sizes: {year: 100}
+    format: zarr
+    variables: *ir_variables
+    storage: {tier: scratch, path: stores/sliiders/<income>.zarr}
+  - id: sliiders_seg
+    kind: op
+    label: sliiders-seg
+    group: "2.0"
+    inputs: [ir_store]
+    op: collapse
+    transform: {contract: {seg_ir: seg}, reduce: [country]}
+    exec:
+      engine: slurm
+      job: sliiders-seg
+      resources: {mem: 4G}
+      container: *inequality
+      command: pyciam-hpc run --project inequality sliiders-seg:income-local
+  - id: seg_store
+    label: input store by segment
+    group: "2.0"
+    dims: [seg, elev, ssp, iam, year]
+    sizes: {year: 100}
+    format: zarr
+    storage: {tier: scratch, path: stores/sliiders-seg/income-local.zarr}
+
+  # ---- 3 refA
+  - id: surge_seg
+    label: surge lookup by segment
+    group: "3.0"
+    group_title: refA
+    dims: [seg]
+    format: zarr
+    storage: {tier: project, path: inputs/legacy/surge-lookup/surge-lookup-seg.zarr}
+  - id: refa
+    kind: op
+    label: refa
+    group: "3.0"
+    inputs: [seg_store, slr_local, surge_seg]
+    op: least-cost case
+    transform: {unknown: true, note: under the sea level without climate change of each sample}
+    exec:
+      engine: slurm
+      job: refa
+      array: {range: 0-15, over: seg}
+      resources: {cpus_per_task: 16, mem_per_cpu: 2G}
+      container: *inequality
+      command: pyciam-hpc run --project inequality refa:income-local --shard K/16 --workers 16
+  - id: refa_store
+    label: refA
+    group: "3.0"
+    dims: [sample, seg]
+    format: zarr
+    variables:
+      refA: {units: m, dtype: float64, label: height the segment starts from}
+      case: {dtype: int8, label: case it starts from}
+    storage: {tier: scratch, path: stores/refa/income-local.zarr}
+
+  # ---- 4 Costs
+  - id: surge_seg_ir
+    label: surge lookup by seg_ir
+    group: "4.0"
+    group_title: Costs
+    dims: [seg_ir]
+    format: zarr
+    storage: {tier: project, path: inputs/legacy/surge-lookup/surge-lookup-seg-ir.zarr}
+  - id: calc
+    kind: op
+    label: calc
+    group: "4.0"
+    inputs: [ir_store, slr_local, refa_store, surge_seg_ir]
+    op: pyCIAM costs
+    transform: {unknown: true, note: costs and NPV of the ten cases in the output years}
+    exec:
+      engine: slurm
+      job: calc
+      array: {range: 0-63, over: seg_ir}
+      resources: {cpus_per_task: 16, mem_per_cpu: 3G}
+      container: *inequality
+      command: pyciam-hpc run --project inequality calc:<scenario id> --shard K/64 --workers 16
+  - id: by_case
+    label: costs by case
+    group: "4.0"
+    dims: [case, costtype, seg_ir, scenario, sample, year, ssp, iam]
+    units: 2019 USD per year
+    dtype: float32
+    format: zarr
+    variables:
+      costs: {units: 2019 USD per year, dtype: float32, label: costs by case and type}
+      npv: {units: 2019 USD, dtype: float64, label: NPV by case}
+    storage: {tier: scratch, path: stores/runs/<scenario id>/costs-by-case.zarr}
+
+  # ---- 5 Least cost
+  - id: optimize
+    kind: op
+    label: optimize
+    group: "5.0"
+    group_title: Least-cost
+    inputs: [by_case, ir_store]
+    op: least NPV
+    transform: {unknown: true, note: the case with the least NPV of each segment}
+    exec:
+      engine: slurm
+      job: optimize
+      array: {range: 0-15, over: seg_ir}
+      resources: {cpus_per_task: 16, mem_per_cpu: 2G}
+      container: *inequality
+      command: pyciam-hpc run --project inequality optimize:<scenario id> --shard K/16 --workers 16
+  - id: chosen
+    label: the case chosen
+    group: "5.0"
+    dims: [seg_ir, scenario, sample, ssp, iam]
+    dtype: uint8
+    format: zarr
+    variables:
+      optimal_case: {dtype: uint8, label: the case chosen}
+    storage: {tier: scratch, path: stores/runs/<scenario id>/costs-by-case.zarr}
+
+  # ---- 6 Regions
+  - id: gadmids
+    label: coastal gadmids
+    group: "6.0"
+    group_title: Regions
+    dims: [gadmid]
+    format: zarr
+    storage: {tier: project, path: inequality/coastal/pyCIAM_outputs_inequality_1000_ssp234.zarr}
+  - id: aggregate
+    kind: op
+    label: aggregate
+    group: "6.0"
+    inputs: [by_case, chosen, ir_store, gadmids]
+    op: sum
+    symbol: Σ
+    transform: {unknown: true, note: "the seg_ir of each impact region, no adaptation and least cost"}
+    exec:
+      engine: slurm
+      job: aggregate
+      array: {range: 0-9, over: sample}
+      resources: {cpus_per_task: 1, mem: 32G}
+      container: *inequality
+      command: pyciam-hpc run --project inequality aggregate:<scenario id> --shard K/10
+  - id: final
+    label: costs by impact region
+    group: "6.0"
+    dims: [case, costtype, impact_region, scenario, sample, year, ssp, iam]
+    sizes: {case: 2}
+    units: 2019 USD per year
+    dtype: float32
+    format: zarr
+    variables: [costs]
+    storage: {tier: project, path: outputs/<scenario id>.zarr}
+  - id: by_gadmid
+    label: costs by gadmid
+    group: "6.0"
+    dims: [case, costtype, gadmid, scenario, sample, year, ssp, iam]
+    sizes: {case: 2}
+    units: 2019 USD per year
+    dtype: float32
+    format: zarr
+    variables: [costs]
+    storage: {tier: project, path: outputs/<scenario id>_gadmid.zarr}
+  - id: by_gadmid_coastal
+    label: costs by coastal gadmid
+    group: "6.0"
+    dims: [case, costtype, gadmid, scenario, sample, year, ssp, iam]
+    sizes: {case: 2}
+    units: 2019 USD per year
+    dtype: float32
+    format: zarr
+    variables: [costs]
+    storage: {tier: project, path: outputs/<scenario id>_gadmid_coastal.zarr}
+edges:
+  - {source: sliiders, target: ir_store}
+  - {source: sliiders_seg, target: seg_store}
+  - {source: refa, target: refa_store}
+  - {source: calc, target: by_case}
+  - {source: optimize, target: chosen}
+  - {source: aggregate, target: final}
+  - {source: aggregate, target: by_gadmid}
+  - {source: aggregate, target: by_gadmid_coastal}

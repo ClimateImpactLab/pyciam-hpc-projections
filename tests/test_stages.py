@@ -10,7 +10,7 @@ from conftest import (
     SCENARIOS,
     SEG_IRS,
     SEGS,
-    needs_engine,
+    needs_project,
     npv_value,
     pool_runner,
     refa_value,
@@ -71,8 +71,8 @@ def test_the_regional_engine_reads_the_exposure_under_its_own_names(regional):
     xr.testing.assert_identical(ir.rho, source.rho)
 
 
-@needs_engine("regional-scc")
-def test_the_regional_engine_collapses_the_store_it_is_given(regional):
+@needs_project("regional-scc")
+def test_regional_scc_collapses_the_store_it_is_given(regional):
     paths = regional()
     step(paths, "sliiders").run()
     runner = step(paths, "sliiders-seg")
@@ -220,10 +220,11 @@ def test_seg_store_collapses_regions_to_segments(run):
     assert list(seg.seg.values) == sorted(set(SEGS))
     both = source.pop_2014.isel(seg_ir=[1, 2]).sum("seg_ir")
     np.testing.assert_allclose(seg.pop_2019.sel(seg="seg_00002"), both)
-    assert "ref_income" in seg.data_vars
+    # refA values deaths with pyCIAM's own vsl
+    assert "ref_income" in seg.data_vars and "vsl" not in seg.data_vars
 
 
-def test_refa_is_written_in_whole_chunks_by_pyciam(run, model):
+def test_refa_is_written_in_whole_chunks(run, model):
     paths = run()
     run_all(paths, upto="sliiders-seg")
     runner = step(paths, "refa")
@@ -253,7 +254,6 @@ def test_tasks_of_one_segment_or_one_sample_keep_their_dimensions(run, model, ch
     run_all(paths)
     scenario = paths.config.scenarios[0]
     refa = xr.open_zarr(paths.refa(scenario), chunks=None).refA
-    # pyCIAM's get_refA does not run one segment or one sample alone
     assert refa.shape == (len(SAMPLES), len(set(SEGS))) and refa.dims == ("sample", "seg")
     for seg in refa.seg.values:
         for sample in SAMPLES:
@@ -268,15 +268,6 @@ def test_tasks_of_one_segment_or_one_sample_keep_their_dimensions(run, model, ch
     assert ds.npv.notnull().all() and ds.costs.notnull().all()
     final = xr.open_zarr(paths.final(scenario), chunks=None).costs
     assert final.notnull().all() and probe(paths.final(scenario), "costs").complete
-
-
-def test_a_lone_segment_runs_with_another_of_the_store():
-    assert list(stages.with_another(["b"], ["a", "b", "c"], "segment")) == ["b", "a"]
-    assert list(stages.with_another(np.array([3]), np.arange(1, 7), "sample")) == [3, 1]
-    pair = np.array(["a", "b"])
-    assert stages.with_another(pair, ["a", "b", "c"], "segment") is pair
-    with pytest.raises(stages.StepError, match="does not run one segment alone"):
-        stages.with_another(["a"], ["a"], "segment")
 
 
 def pool(name, **kwargs):
@@ -495,7 +486,7 @@ def test_existing_results_do_not_run(run, model):
     with pytest.raises(ConfigError, match="existing result and does not run"):
         stages.load(other.config, other, other.step("refa:income-local"))
     slr = Step(1, "slr", {}, {"slr": paths.stores / "slr.zarr"})
-    with pytest.raises(ConfigError, match="the stages do not produce it"):
+    with pytest.raises(ConfigError, match="the stages of inequality do not produce it"):
         stages.load(paths.config, paths, slr)
 
 

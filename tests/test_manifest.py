@@ -38,8 +38,23 @@ def test_the_manifest_says_what_the_run_is(run):
     assert sorted(found["existing"]) == ["slr", "slr:climate-global"]
     assert found["existing"]["slr"]["slr"]["path"] == str(paths.slr("local"))
     assert found["code"]["version"] == manifest.__version__
+    assert found["engine"] == {"name": "pyciam-dike-km2", **manifest.engine()}
+    assert len(found["engine"]["commit"]) == 40 and found["engine"]["version"]
     # written once
     assert manifest.ensure(paths.config, paths)["created"] == found["created"]
+
+
+def test_a_run_folder_keeps_one_pyciam(run, monkeypatch):
+    paths = run()
+    found = manifest.ensure(paths.config, paths)
+    other = {**manifest.engine(), "commit": "0" * 40}
+    monkeypatch.setattr(manifest, "engine", lambda: other)
+    with pytest.raises(ConfigError, match=f"pyCIAM at {found['engine']['commit'][:7]}.*at 0000000"):
+        manifest.ensure(paths.config, paths)
+    # a manifest without its pyCIAM, as the earlier ones, takes any
+    del found["engine"]
+    paths.manifest.write_text(json.dumps(found))
+    manifest.ensure(paths.config, paths)
 
 
 def test_the_manifest_records_the_factor_applied(run):

@@ -1,7 +1,7 @@
 # Regional SCC: AR6 SLR by SSP, the samples a GMSL bin map selects, SSP2-4, every
 # model year, by impact region.
 project = "regional-scc"
-engine = "regional-scc"
+engine = "pyciam-dike-km2"
 scenarios = ["optimal"]
 
 [grid]
@@ -64,6 +64,12 @@ dollar_year = 2005
 fill = "national"
 # a region's vsl over its income: 10.95 million over 64,061 dollars
 vsl_over_income = 170.93002372673675
+# the land and wetland values of 2000, which a rule grows from then on. "store": the
+# input store's. "income-population": those times the panel's income of 2000 over the
+# store's to the power 0.945 and the same for population to 0.523, in every country.
+# "income-without-pwt": those times the income ratio to 0.945, in the countries the
+# Penn World Table 11.0 lacks.
+land_2000 = "store"
 
 [output]
 years = [

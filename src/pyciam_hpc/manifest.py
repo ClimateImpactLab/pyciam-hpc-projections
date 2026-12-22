@@ -138,6 +138,8 @@ def describe(config, paths):
         "config_hash": config.hash,
         "config": config.to_dict(),
         "code": code(),
+        # the config's engine, and the pyCIAM that is installed where the run starts
+        "engine": {"name": config.engine, **(engine() or {})},
         "dollars": {
             "store_year": dollars.store_year,
             "output_year": dollars.output_year,
@@ -163,7 +165,8 @@ def describe(config, paths):
 
 
 def ensure(config, paths):
-    """Write the run's manifest, or check that the one there is this config's."""
+    """Write the run's manifest, or check that the one there is this config's and was
+    written with this pyCIAM."""
     path = paths.manifest
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -178,6 +181,13 @@ def ensure(config, paths):
         raise ConfigError(
             f"{paths.run} holds a run with config hash {found['config_hash'][:12]}, "
             f"not {config.hash[:12]}; give another --run-id"
+        )
+    # a manifest written before it recorded pyCIAM, or where none is installed, has none
+    theirs, mine = found.get("engine", {}).get("commit"), (engine() or {}).get("commit")
+    if theirs and mine and theirs != mine:
+        raise ConfigError(
+            f"{paths.run} holds a run of pyCIAM at {theirs[:7]}, and the one installed here "
+            f"is at {mine[:7]}: this image or environment is another engine's"
         )
     return found
 

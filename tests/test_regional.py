@@ -1,4 +1,4 @@
-"""The stages of the regional-scc engine, with pyCIAM's model calls replaced by arithmetic
+"""The stages of regional-scc, with pyCIAM's model calls replaced by arithmetic
 that takes the arguments pyCIAM 1.5.0 does."""
 
 import json
@@ -239,6 +239,14 @@ def test_trajectories_are_each_pair_once_and_every_sample_without_climate_change
     assert list(first) == [("ncc_ar6", 3), ("ncc_ar6", 7), ("ssp2_wf_1", 7), ("ssp5_wf_2", 3)]
     with pytest.raises(ConfigError, match=r"subset.years: \[1999\] are not years of"):
         trajectories.from_binmap(paths.binmap, "ncc_ar6", "sample", years=(1999, 2020))
+    second = trajectories.from_binmap(paths.binmap, "ncc_ar6", "sample", batches=(1,))
+    assert list(second) == [
+        ("ncc_ar6", 5), ("ncc_ar6", 7), ("ssp2_wf_1", 5), ("ssp2_wf_1", 7), ("ssp5_wf_2", 7),
+    ]  # fmt: skip
+    with pytest.raises(ConfigError, match=r"subset.batches: \[4\] are not batches of"):
+        trajectories.from_binmap(paths.binmap, "ncc_ar6", "sample", batches=(1, 4))
+    assert trajectories.batch_names(paths.binmap) == ["batch0", "batch1"]
+    assert trajectories.batch_names(paths.binmap, (1,)) == ["batch1"]
 
 
 def test_the_plan_of_a_project_with_trajectories(staged):
@@ -779,7 +787,9 @@ def test_a_segment_without_refa_is_refused(staged, engine, capsys):
 
 
 def test_years_of_a_bin_map_need_one(run):
-    with pytest.raises(ConfigError, match=r"subset\.years are years of a bin map"):
+    with pytest.raises(
+        ConfigError, match=r"subset\.years and subset\.batches are years and batches"
+    ):
         run(subset=early())
 
 
@@ -988,6 +998,44 @@ def test_a_subset_of_years_has_per_capita_damages_for_them(peopled, engine):
     to_finals(whole)
     runner = step(paths, "percapita")
     assert list(runner.years) == [2021]
+
+
+def test_a_subset_of_batches_has_the_results_of_those_batches(peopled, engine):
+    overrides = ["trajectories.chunk=9", "output.years=[2020, 2021]", 'trajectories.keep="bins"']
+    paths = peopled(overrides=overrides)
+    scenario = paths.config.scenarios[0]
+    stores = (paths.adapted(scenario), paths.final(scenario), paths.percapita(scenario))
+    to_finals(paths)
+    finish(step(paths, "percapita"))
+    whole = xr.open_zarr(stores[2], chunks=None).load()
+    for path in stores:
+        shutil.rmtree(path)
+
+    text = '[subset]\nname = "second"\nbatches = [1]\n'
+    (cfg.CONFIG_DIR / "subsets" / "second.toml").write_text(text)
+    paths = peopled(subset="second", overrides=overrides)
+    assert paths.config.subset.batches == (1,)
+    for kind in ("adapt", "aggregate", "percapita"):
+        finish(step(paths, kind))
+    costs = xr.open_zarr(stores[0], chunks=None)
+    assert list(costs.scen_mc.values) == [
+        "ncc_ar6_5", "ncc_ar6_7", "ssp2_wf_1_5", "ssp2_wf_1_7", "ssp5_wf_2_7",
+    ]  # fmt: skip
+    # of 2020 the batch reads one pair and its sample, of 2021 two others and theirs
+    read = costs.costs.isel(seg_ir=0, case=0, ssp=0, iam=0).notnull().values
+    np.testing.assert_array_equal(
+        read, [[False, True, False, True, False], [True, True, True, False, True]]
+    )
+    out = xr.open_zarr(stores[2], chunks=None).load()
+    assert list(out.batch.values) == ["batch1"]
+    for name in ("histclim", "delta"):
+        np.testing.assert_array_equal(out[name].values, whole[name].sel(batch=["batch1"]).values)
+    step(paths, "combine").run()
+    step(paths, "gmsl").run()
+    levels = xr.open_zarr(paths.gmsl, chunks=None).gmsl
+    assert list(levels.batch.values) == ["batch1"]
+    binmap = xr.open_zarr(paths.binmap, chunks=None)
+    np.testing.assert_array_equal(levels.values, binmap.gsl_msl05.sel(batch=[1]).values)
 
 
 def test_a_run_keeps_of_each_trajectory_the_years_the_bins_read(peopled, engine):

@@ -8,15 +8,31 @@ from pyciam_hpc import zarrio
 from pyciam_hpc.config import ConfigError
 
 
-def from_binmap(path, ncc, mc_dim, years=()):
+def of_batches(binmap, batches, path):
+    """The bin map with the batches named only, in its order; all of them when none is."""
+    if not batches:
+        return binmap
+    missing = sorted(set(batches) - set(binmap.batch.values.tolist()))
+    if missing:
+        raise ConfigError(f"subset.batches: {missing[:3]} are not batches of {path}")
+    return binmap.sel(batch=[b for b in binmap.batch.values.tolist() if b in batches])
+
+
+def batch_names(path, batches=()):
+    """The name the results give each batch of a run: its position in the bin map."""
+    every = xr.open_zarr(str(path), chunks=None).batch.values.tolist()
+    return [f"batch{i}" for i, batch in enumerate(every) if not batches or batch in batches]
+
+
+def from_binmap(path, ncc, mc_dim, years=(), batches=()):
     """(scenario, sample) of every trajectory, in the order pyCIAM gives a list of them:
     sorted, the scenario without climate change among the others.
 
     The bin map names a scenario and a sample for each year, bin and batch. A run takes
-    each pair once, of `years` only when given, and the scenario `ncc`, without climate
-    change, with every sample of those pairs.
+    each pair once, of `years` and `batches` only when given, and the scenario `ncc`,
+    without climate change, with every sample of those pairs.
     """
-    binmap = xr.open_zarr(str(path), chunks=None)
+    binmap = of_batches(xr.open_zarr(str(path), chunks=None), batches, path)
     if years:
         missing = sorted(set(years) - set(binmap.year.values.tolist()))
         if missing:
@@ -42,12 +58,12 @@ def _named(binmap, mc_dim):
     )
 
 
-def read(path, index, ncc, mc_dim, years, only=()):
+def read(path, index, ncc, mc_dim, years, only=(), batches=()):
     """Which years of each trajectory of `index` the bins of a map read: (year,
     trajectory), for `years`. A bin of a year reads its trajectory in that year and, with
-    it, the one without climate change of the same sample. Of `only` when given, as
-    from_binmap takes the map."""
-    binmap = xr.open_zarr(str(path), chunks=None)
+    it, the one without climate change of the same sample. Of the years `only` and of
+    `batches` when given, as from_binmap takes the map."""
+    binmap = of_batches(xr.open_zarr(str(path), chunks=None), batches, path)
     out = np.zeros((len(years), len(index)), dtype=bool)
     for row, year in enumerate(np.asarray(years).tolist()):
         if year not in binmap.year.values or (only and year not in only):

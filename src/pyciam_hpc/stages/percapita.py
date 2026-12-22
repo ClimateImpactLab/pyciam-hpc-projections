@@ -17,11 +17,11 @@ import pandas as pd
 import xarray as xr
 
 from pyciam_hpc import config as cfg
-from pyciam_hpc import registry, stages, zarrio
+from pyciam_hpc import registry, stages, trajectories, zarrio
 from pyciam_hpc.stages import physical
 from pyciam_hpc.tasks import TaskGrid
 
-ENGINES = ("regional-scc",)
+PROJECTS = ("regional-scc",)
 
 CASE = "optimalfixed"
 GMSL = "gsl_msl05"
@@ -58,7 +58,14 @@ class PerCapita(stages.TaskStep):
 
     @cached_property
     def binmap(self):
-        return xr.open_zarr(str(self.step.reads["binmap"]), chunks=None).load()
+        """The bin map, of the subset's batches."""
+        path = self.step.reads["binmap"]
+        binmap = xr.open_zarr(str(path), chunks=None).load()
+        return trajectories.of_batches(binmap, self.config.subset.batches, path)
+
+    @cached_property
+    def batches(self):
+        return trajectories.batch_names(self.step.reads["binmap"], self.config.subset.batches)
 
     @cached_property
     def population(self):
@@ -118,7 +125,7 @@ class PerCapita(stages.TaskStep):
         coords = {
             "region": [name for _, name in self.regions],
             "year": self.years,
-            "batch": [f"batch{i}" for i in range(self.binmap.sizes["batch"])],
+            "batch": self.batches,
             "slr": self.binmap.slr.values,
             "model": self.models,
             "ssp": self.final.ssp.values,
@@ -183,7 +190,7 @@ class PerCapita(stages.TaskStep):
             coords={
                 "region": [name for _, name in regions],
                 "year": self.years,
-                "batch": [f"batch{i}" for i in range(self.binmap.sizes["batch"])],
+                "batch": self.batches,
                 "slr": self.binmap.slr.values,
                 "ssp": self.final.ssp.values,
                 "model": self.models,
@@ -259,5 +266,8 @@ class BinLevels(stages.StoreStep):
         results = xr.open_zarr(str(self.step.reads["percapita"]), chunks=None)
         if GMSL not in binmap:
             raise stages.StepError(f"{self.step.reads['binmap']} has no {GMSL}")
+        binmap = trajectories.of_batches(
+            binmap, self.config.subset.batches, self.step.reads["binmap"]
+        )
         level = binmap[GMSL].sel(year=results.year.values).load().rename("gmsl")
         return level.assign_coords(batch=results.batch.values).to_dataset()

@@ -1,0 +1,432 @@
+# The regional-scc project, stage by stage. Sizes are those of the full run.
+# Paths are below the site's roots: inputs and outputs under the project root, stores
+# under the run folder on scratch.
+schema_version: "0.6"
+kind: flow
+id: regional-scc
+title: regional-scc
+subtitle: Per-capita coastal damages by GMSL bin. Sizes of the full run.
+dimensions:
+  location: {size: 51153, role: spatial, label: grid point of the AR6 samples}
+  site_id: {size: 3082, role: spatial, label: SLR site}
+  sample: {size: 20000, role: ensemble}
+  scenario: {size: 29, role: scenario, label: workflow and SSP of a trajectory}
+  workflow: {size: 7, role: scenario}
+  samples: {size: 20000, role: ensemble, label: sample of the store without land motion}
+  years: {size: 29, role: time, label: decade of the store without land motion}
+  lat: {size: 181, role: spatial}
+  lon: {size: 360, role: spatial}
+  region_panel: {size: 24378, role: spatial, label: impact region of the panel}
+  seg_ir: {size: 19714, role: spatial, label: segment by impact region}
+  seg: {size: 9096, role: spatial, label: coastal segment}
+  country: {size: 204, role: spatial}
+  elev: {size: 200, role: physical, label: elevation bin, units: m}
+  ssp: {size: 3, role: scenario}
+  iam: {size: 2, role: scenario, label: GDP model}
+  year: {size: 95, role: time}
+  scen_mc: {size: 14936, role: ensemble, label: trajectory}
+  case: {size: 2, role: category, label: no adaptation and least cost}
+  impact_region: {size: 7430, role: target}
+  region: {size: 7430, role: target, label: impact region by name}
+  batch: {size: 15, role: ensemble}
+  slr: {size: 10, role: physical, label: GMSL bin}
+  model: {size: 2, role: scenario, label: GDP model by name}
+  adapt_type: {size: 3, role: scenario}
+nodes:
+  # ---- 1 Sea level
+  - id: samples
+    label: AR6 sea level samples
+    group: "1.0"
+    group_title: Sea level
+    dims: [location, sample, year, scenario, workflow]
+    sizes: {year: 9, scenario: 5}
+    units: mm
+    dtype: float32
+    format: zarr
+    variables: [sea_level_change]
+    storage: {tier: scratch, path: inputs/all-workflows-all-ssps-v0.1.zarr}
+  - id: no_vlm
+    label: samples without land motion
+    group: "1.0"
+    dims: [samples, years, lat, lon]
+    units: mm
+    dtype: float32
+    format: zarr
+    variables: [sea_level_change]
+    storage: {tier: scratch, path: inputs/no-vlm-wf_2f-ssp245.zarr}
+  - id: binmap
+    label: GMSL bin map
+    group: "1.0"
+    dims: [year, batch, slr]
+    sizes: {year: 81}
+    format: zarr
+    variables:
+      scenario: {label: scenario of the trajectory}
+      sample: {label: sample of the trajectory}
+      gsl_msl05: {units: mm, dtype: int16, label: GMSL of the bin}
+    storage: {tier: scratch, path: inputs/slr-bin-map-path.zarr}
+  - id: slr
+    kind: op
+    label: slr
+    group: "1.0"
+    inputs: [samples]
+    op: nearest site
+    transform: {unknown: true, note: the grid point nearest to each segment}
+    exec:
+      engine: slurm
+      job: slr
+      container: &regional {runtime: apptainer, image: pyciam-hpc-0.2.0.dev0+g760690b-regional-scc.sif}
+      command: pyciam-hpc run --project regional-scc slr
+  - id: lsl
+    label: local sea level
+    group: "1.0"
+    dims: [site_id, sample, year, scenario]
+    sizes: {year: 9}
+    units: mm
+    dtype: int16
+    format: zarr
+    variables: [lsl_msl05]
+    storage: {tier: scratch, path: stores/slr/climate-local.zarr}
+  - id: slr_ncc
+    kind: op
+    label: slr-ncc
+    group: "1.0"
+    inputs: [lsl, no_vlm]
+    op: subtract
+    transform: {unknown: true, note: one scenario less the same without land motion}
+    exec:
+      engine: slurm
+      job: slr-ncc
+      container: *regional
+      command: pyciam-hpc run --project regional-scc slr-ncc
+  - id: lsl_ncc
+    label: sea level without climate change
+    group: "1.0"
+    dims: [site_id, sample, year]
+    sizes: {year: 9}
+    units: mm
+    dtype: int16
+    format: zarr
+    variables: [lsl_ncc_msl05]
+    storage: {tier: scratch, path: stores/slr/climate-local.zarr}
+
+  # ---- 2 Inputs
+  - id: base_store
+    label: base input store
+    group: "2.0"
+    group_title: Inputs
+    dims: [seg_ir, elev, country, ssp, iam, year]
+    sizes: {year: 100}
+    format: zarr
+    variables: &ir_variables
+      ypcc: {units: 2019 USD PPP, label: income per person by country}
+      pop_scale: {label: population over that of 2014}
+      K_scale: {label: capital over that of 2014}
+      rho: {label: resilience factor}
+      interior: {units: 2019 USD PPP per km2, label: land value}
+      ypc: {units: 2019 USD PPP per person, label: income per person by region}
+      vsl: {units: 2019 USD PPP per person, label: value of a statistical life}
+      pop_2014: {units: people, label: people by elevation}
+      K_2014: {units: 2019 USD PPP, label: capital by elevation}
+      landarea: {units: km2, label: land by elevation}
+      length: {units: km, label: coast length}
+    storage: {tier: project, path: inputs/legacy/sliiders-ir.zarr}
+  - id: panel
+    label: socioeconomics panel
+    group: "2.0"
+    dims: [ssp, region_panel, iam, year]
+    sizes: {ssp: 5, year: 120}
+    format: zarr
+    variables:
+      gdppc_raw: {units: 2005 USD PPP per person, dtype: float32, label: income per person}
+      pop: {units: people, dtype: float32, label: population}
+    storage: {tier: project, path: socioeconomics/1.0.0/ir_combined.zarr}
+  - id: socioeconomics
+    kind: op
+    label: socioeconomics
+    group: "2.0"
+    inputs: [base_store, panel]
+    op: rebuild
+    transform: {unknown: true, note: "income, population, capital and land values from the panel"}
+    exec:
+      engine: slurm
+      job: socioeconomics
+      resources: {mem: 8G}
+      container: *regional
+      command: pyciam-hpc run --project regional-scc socioeconomics
+  - id: built_store
+    label: input store from the panel
+    group: "2.0"
+    dims: [seg_ir, elev, country, ssp, iam, year]
+    sizes: {year: 100}
+    format: zarr
+    variables: *ir_variables
+    storage: {tier: scratch, path: stores/socioeconomics/sliiders-ir.zarr}
+  - id: sliiders
+    kind: op
+    label: sliiders
+    group: "2.0"
+    inputs: [built_store, panel]
+    op: set rho
+    transform: {unknown: true, note: one store for each income. Global income has one rho}
+    exec:
+      engine: slurm
+      job: sliiders
+      resources: {mem: 2G}
+      container: *regional
+      command: pyciam-hpc run --project regional-scc sliiders:<income>
+  - id: ir_store
+    label: input store by income
+    group: "2.0"
+    dims: [seg_ir, elev, country, ssp, iam, year]
+    sizes: {year: 100}
+    format: zarr
+    variables: *ir_variables
+    storage: {tier: scratch, path: stores/sliiders/<income>.zarr}
+  - id: sliiders_seg
+    kind: op
+    label: sliiders-seg
+    group: "2.0"
+    inputs: [ir_store]
+    op: collapse
+    transform: {contract: {seg_ir: seg}, reduce: [country]}
+    exec:
+      engine: slurm
+      job: sliiders-seg
+      resources: {mem: 4G}
+      container: *regional
+      command: pyciam-hpc run --project regional-scc sliiders-seg:<income>
+  - id: seg_store
+    label: input store by segment
+    group: "2.0"
+    dims: [seg, elev, ssp, iam, year]
+    sizes: {year: 100}
+    format: zarr
+    storage: {tier: scratch, path: stores/sliiders-seg/<income>.zarr}
+
+  # ---- 3 refA
+  - id: surge_seg
+    label: surge lookup by segment
+    group: "3.0"
+    group_title: refA
+    dims: [seg]
+    format: zarr
+    storage: {tier: project, path: inputs/legacy/surge-lookup/surge-lookup-seg.zarr}
+  - id: refa
+    kind: op
+    label: refa
+    group: "3.0"
+    inputs: [seg_store, lsl_ncc, surge_seg]
+    op: least-cost case
+    transform: {unknown: true, note: under the median sea level without climate change}
+    exec:
+      engine: slurm
+      job: refa
+      array: {range: 0-15, over: seg}
+      resources: {cpus_per_task: 16, mem_per_cpu: 4G}
+      container: *regional
+      command: pyciam-hpc run --project regional-scc refa:<income> --shard K/16 --workers 16
+  - id: refa_store
+    label: refA
+    group: "3.0"
+    dims: [seg]
+    format: zarr
+    variables:
+      refA: {units: m, dtype: float64, label: height the segment starts from}
+      case: {dtype: uint8, label: case it starts from}
+    storage: {tier: scratch, path: stores/refa/<income>.zarr}
+
+  # ---- 4 and 5 Costs
+  - id: surge_seg_ir
+    label: surge lookup by seg_ir
+    group: "4.0"
+    group_title: Costs
+    dims: [seg_ir]
+    format: zarr
+    storage: {tier: project, path: inputs/legacy/surge-lookup/surge-lookup-seg-ir.zarr}
+  - id: adapt
+    kind: op
+    label: adapt
+    group: "4.0"
+    inputs: [ir_store, lsl, lsl_ncc, refa_store, surge_seg_ir, binmap]
+    op: pyCIAM costs
+    transform: {unknown: true, note: "ten cases for each segment and trajectory, the least NPV kept"}
+    exec:
+      engine: slurm
+      job: adapt
+      array: {range: 0-189, over: seg}
+      resources: {cpus_per_task: 1, mem: 2G}
+      container: *regional
+      command: pyciam-hpc run --project regional-scc adapt:<scenario id> --shard K/190
+      note: 300M more for each region of the largest segment
+  - id: costs
+    label: costs by seg_ir
+    group: "4.0"
+    dims: [seg_ir, case, year, scen_mc, ssp, iam]
+    units: 2019 USD per year
+    dtype: float32
+    format: zarr
+    variables:
+      costs: {units: 2019 USD per year, dtype: float32, label: costs without adaptation and of the least-cost case}
+      optimal_case: {dtype: uint8, label: the case chosen}
+    storage: {tier: scratch, path: stores/runs/<scenario id>/costs.zarr}
+  - id: physical
+    label: physical quantities by seg_ir
+    group: "4.0"
+    dims: [seg_ir, year, scen_mc, ssp, iam]
+    dtype: float32
+    format: zarr
+    variables:
+      storm_deaths: {units: people per year}
+      storm_capital: {units: USD per year}
+      people_displaced: {units: people per year}
+      capital_abandoned: {units: USD per year}
+      land_lost: {units: km2}
+      wetland_lost: {units: km2}
+      height: {units: m}
+    storage: {tier: scratch, path: stores/runs/<scenario id>/physical.zarr}
+
+  # ---- 6 Regions
+  - id: aggregate
+    kind: op
+    label: aggregate
+    group: "6.0"
+    group_title: Regions
+    inputs: [costs, physical, ir_store]
+    op: sum
+    symbol: Σ
+    transform: {unknown: true, note: the seg_ir of each impact region the run covers in full}
+    exec:
+      engine: slurm
+      job: aggregate
+      array: {range: 0-15, over: impact_region}
+      resources: {cpus_per_task: 1, mem: 4G}
+      container: *regional
+      command: pyciam-hpc run --project regional-scc aggregate:<scenario id> --shard K/16
+  - id: final
+    label: costs by impact region
+    group: "6.0"
+    dims: [impact_region, case, year, scen_mc, ssp, iam]
+    units: 2019 USD per year
+    dtype: float32
+    format: zarr
+    variables: [costs]
+    storage: {tier: project, path: outputs/<scenario id>.zarr}
+  - id: found
+    label: physical quantities by impact region
+    group: "6.0"
+    dims: [impact_region, year, scen_mc, ssp, iam]
+    dtype: float32
+    format: zarr
+    variables:
+      storm_deaths: {units: people per year}
+      storm_capital: {units: USD per year}
+      people_displaced_planned: {units: people per year}
+      people_displaced_reactive: {units: people per year}
+      capital_abandoned: {units: USD per year}
+      land_lost: {units: km2}
+      wetland_lost: {units: km2}
+      protected_coast: {units: km}
+      retreated_coast: {units: km}
+      dike_height: {units: m}
+      coast_length: {units: km}
+      capital_exposed: {units: USD}
+    storage: {tier: project, path: outputs/<scenario id>_physical.zarr}
+
+  # ---- 7 Per capita
+  - id: percapita
+    kind: op
+    label: percapita
+    group: "7.0"
+    group_title: Per capita
+    inputs: [final, found, binmap, panel]
+    op: by bin
+    transform: {unknown: true, note: "the trajectory each bin names, over the region's population"}
+    exec:
+      engine: slurm
+      job: percapita
+      array: {range: 0-7, over: region}
+      resources: {cpus_per_task: 1, mem: 4G}
+      container: *regional
+      command: pyciam-hpc run --project regional-scc percapita:<scenario id> --shard K/8
+  - id: by_bin
+    label: damages per person
+    group: "7.0"
+    dims: [region, year, batch, slr, model, ssp]
+    sizes: {year: 80}
+    units: 2019 USD per person
+    dtype: float32
+    format: zarr
+    variables:
+      histclim: {units: 2019 USD per person, label: cost without climate change}
+      delta: {units: 2019 USD per person, label: change with climate change}
+    storage: {tier: project, path: outputs/<scenario id>_percapita.zarr}
+  - id: physical_by_bin
+    label: physical quantities by bin
+    group: "7.0"
+    dims: [region, year, batch, slr, model, ssp]
+    sizes: {year: 80}
+    dtype: float32
+    format: zarr
+    storage: {tier: project, path: outputs/<scenario id>_physical_bins.zarr}
+  - id: combine
+    kind: op
+    label: combine
+    group: "7.0"
+    inputs: [by_bin]
+    op: join
+    transform: {introduce: [adapt_type]}
+    exec:
+      engine: slurm
+      job: combine
+      resources: {mem: 4G}
+      container: *regional
+      command: pyciam-hpc run --project regional-scc combine
+  - id: joined
+    label: damages per person, three scenarios
+    group: "7.0"
+    dims: [adapt_type, region, year, batch, slr, model, ssp]
+    sizes: {year: 80}
+    units: 2019 USD per person
+    dtype: float32
+    format: zarr
+    variables: [histclim, delta]
+    storage: {tier: project, path: outputs/percapita.zarr}
+  - id: gmsl
+    kind: op
+    label: gmsl
+    group: "7.0"
+    inputs: [binmap, joined]
+    op: copy
+    transform: {unknown: true, note: the GMSL of each bin of the joined store}
+    exec:
+      engine: slurm
+      job: gmsl
+      resources: {mem: 2G}
+      container: *regional
+      command: pyciam-hpc run --project regional-scc gmsl
+  - id: gmsl_store
+    label: GMSL of each bin
+    group: "7.0"
+    dims: [year, batch, slr]
+    sizes: {year: 80}
+    units: mm
+    dtype: int16
+    format: zarr
+    variables: [gmsl]
+    storage: {tier: project, path: outputs/gmsl.zarr}
+edges:
+  - {source: slr, target: lsl}
+  - {source: slr_ncc, target: lsl_ncc}
+  - {source: socioeconomics, target: built_store}
+  - {source: sliiders, target: ir_store}
+  - {source: sliiders_seg, target: seg_store}
+  - {source: refa, target: refa_store}
+  - {source: adapt, target: costs}
+  - {source: adapt, target: physical}
+  - {source: aggregate, target: final}
+  - {source: aggregate, target: found}
+  - {source: percapita, target: by_bin}
+  - {source: percapita, target: physical_by_bin}
+  - {source: combine, target: joined}
+  - {source: gmsl, target: gmsl_store}

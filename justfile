@@ -4,7 +4,7 @@ uv := justfile_directory() / "scripts/uv-strict"
 # An active conda or other environment would make uv warn that it is ignored
 export VIRTUAL_ENV := ""
 
-# Install dev tools and the default pyCIAM engine (inequality)
+# Install dev tools and the default pyCIAM engine (pyciam-dike-km2)
 sync:
     {{ uv }} sync
 
@@ -35,6 +35,10 @@ test-engine engine:
 # Check the lock, format, lint, and test project; fails on any uv warning
 validate: check-lock format lint test
 
+# Make the runs of config/runs.toml with Snakemake; the arguments go to snakemake
+snakemake *args:
+    uvx --python 3.12 --from snakemake==9.27.2 --with snakemake-executor-plugin-slurm==2.8.0 --with "okasa[data]==1.0.0" snakemake --snakefile workflow/Snakefile {{ args }}
+
 # Print the digest to pin a new base image tag in container/pyciam.def
 base-digest tag:
     container/base-digest.sh {{ tag }}
@@ -44,5 +48,5 @@ build-image engine outdir="/project/cil/coastal/pyciam/containers":
     container/build.sh {{ engine }} {{ outdir }}
 
 # Check that an image can run an engine's stages
-check-image image engine="inequality":
+check-image image engine="pyciam-dike-km2":
     apptainer exec --cleanenv --bind {{ justfile_directory() }} {{ image }} python container/check_image.py {{ engine }}

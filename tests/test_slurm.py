@@ -546,7 +546,7 @@ def test_jobs_refuses_what_the_site_does_not_have(run, capsys):
     assert jobs("--chain", "a/b") == 2
     assert "chain 'a/b'" in capsys.readouterr().err
     paths = run(overrides=['site.slurm.images={other="/x.sif"}'])
-    with pytest.raises(ConfigError, match=r"site\.slurm\.images has no inequality"):
+    with pytest.raises(ConfigError, match=r"site\.slurm\.images has no pyciam-dike-km2"):
         slurm.write_wave(paths.config, paths, [])
     assert not paths.slurm.exists()
     config = cfg.resolve("local", "inequality")
@@ -624,6 +624,8 @@ def test_the_rcc_site_bills_cil_and_has_every_kind_of_job():
         ]
     )
     assert site.command.startswith("apptainer exec --cleanenv --bind {cil}:{cil}:ro,")
+    # the image sees the roots a run writes under, wherever a config puts them
+    assert ",{work},{outputs} " in site.command
     assert "module load apptainer" in site.setup
     assert "\n" not in site.command and site.command.endswith(" {image} python -u -m pyciam_hpc")
     # --cleanenv would leave the records without them

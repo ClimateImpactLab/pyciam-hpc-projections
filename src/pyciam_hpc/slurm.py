@@ -20,9 +20,9 @@ from fractions import Fraction
 from pathlib import Path
 from types import MappingProxyType
 
-from pyciam_hpc import manifest, stages
+from pyciam_hpc import manifest, runs, stages
 from pyciam_hpc.config import ConfigError
-from pyciam_hpc.paths import RUN_ID, Step, fill
+from pyciam_hpc.paths import RUN_ID, Step, wanted
 
 # a job asks for MARGIN times its tasks' time, plus OVERHEAD seconds to start
 MARGIN, OVERHEAD = 2, 600
@@ -59,32 +59,6 @@ class Work:
     @property
     def file(self):
         return self.step.name.replace(":", "_")
-
-
-def wanted(plan):
-    """The names of the steps a run has to make: those of its last stage and, back from
-    them, the steps that write what each reads. An existing result reads nothing, so no
-    step is made for it alone."""
-    wanted, writers = set(), collections.defaultdict(list)
-    for step in plan:
-        for path in step.writes.values():
-            writers[path].append(step)
-    last = max(step.stage for step in plan)
-    queue = [step for step in plan if step.stage == last and not step.existing]
-    order = {step.name: i for i, step in enumerate(plan)}
-    while queue:
-        step = queue.pop()
-        if step.name in wanted:
-            continue
-        wanted.add(step.name)
-        for path in step.reads.values():
-            # stage 5 reads the store it writes, which stage 4 wrote before
-            queue += [
-                other
-                for other in writers.get(path, ())
-                if not other.existing and order[other.name] < order[step.name]
-            ]
-    return wanted
 
 
 def survey(config, paths):
@@ -388,15 +362,10 @@ class _Render:
     def __init__(self, config, paths, slurm, names, chain, layers):
         self.paths, self.slurm, self.names, self.chain = paths, slurm, names, chain
         self.layers = shlex.join(layers)
-        if config.engine not in slurm.images:
-            raise ConfigError(f"site.slurm.images has no {config.engine}")
         for name in ("gate", "stores"):
             if name not in slurm.jobs:
                 raise ConfigError(f"site.slurm.jobs has no {name}")
-        values = {name: str(path) for name, path in paths.roots.items()}
-        values["repo"] = str(manifest.REPO)
-        values["image"] = fill(slurm.images[config.engine], values, "site.slurm.images")
-        self.command = fill(slurm.command, values, "site.slurm.command")
+        self.command = runs.command(config, paths)
 
     def _script(self, name, job, partition, log, lines, length=1, cpus=1, array=None):
         header = [

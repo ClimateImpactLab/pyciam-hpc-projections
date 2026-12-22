@@ -25,10 +25,10 @@ rounds = 3
 # a job starts from the login environment; the system profile defines module where
 # that lacks it
 setup = "command -v module > /dev/null || source /etc/profile; module load apptainer; module list"
-# the package from the clone, in the engine's image; the SLURM ids and partition go in
-# by name, for the records
+# the package from the clone, in the engine's image, which sees the work and outputs
+# roots; the SLURM ids and partition go in by name, for the records
 command = """\
-apptainer exec --cleanenv --bind {cil}:{cil}:ro,/scratch/midway3,{outputs} \
+apptainer exec --cleanenv --bind {cil}:{cil}:ro,/scratch/midway3,{work},{outputs} \
 --env PYTHONPATH={repo}/src --env PYTHONDONTWRITEBYTECODE=1 \
 ${SLURM_JOB_ID:+--env SLURM_JOB_ID=$SLURM_JOB_ID} \
 ${SLURM_ARRAY_JOB_ID:+--env SLURM_ARRAY_JOB_ID=$SLURM_ARRAY_JOB_ID} \
@@ -47,6 +47,7 @@ amd = { qos = "amd", nodes = 20, node_cores = 128, node_mem = "244G", hours = 36
 [slurm.images]
 inequality = "{project}/containers/pyciam-hpc-0.1.0.dev0+ge92c6ea-inequality.sif"
 regional-scc = "{work}/containers/pyciam-hpc-0.2.0.dev0+g760690b-regional-scc.sif"
+pyciam-dike-km2 = "{project}/containers/pyciam-hpc-0.3.0.dev0+g6976f5b-pyciam-dike-km2.sif"
 
 # By kind of step. task_seconds is the time of one task, a store step being one, with
 # both cil nodes busy: a job asks for twice its tasks' time plus ten minutes. An array
